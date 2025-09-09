@@ -272,9 +272,9 @@ All services use structured logging with Zap logger:
 
 ### Circuit Breaker Pattern
 The consumer implements a circuit breaker for the gRPC sentiment service:
-- **Threshold:** 10 consecutive failures
-- **Timeout:** 15-second recovery period
-- **Fallback:** Unknown sentiment when circuit is open
+- **Threshold:** 5 consecutive failures
+- **Timeout:** 30-second recovery period
+- **Behavior:** Pauses message consumption when circuit is open (prevents data quality degradation)
 
 ### Dead Letter Queue
 Failed messages are sent to a dead letter queue with:

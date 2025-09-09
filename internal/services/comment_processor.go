@@ -25,6 +25,13 @@ type CircuitBreaker struct {
 	mutex       sync.RWMutex
 }
 
+// GetFailures returns the current failure count (for logging)
+func (cb *CircuitBreaker) GetFailures() int {
+	cb.mutex.RLock()
+	defer cb.mutex.RUnlock()
+	return cb.failures
+}
+
 func NewCircuitBreaker(threshold int, timeout time.Duration) *CircuitBreaker {
 	return &CircuitBreaker{
 		threshold: threshold,
@@ -89,12 +96,12 @@ func NewCommentProcessor(grpcConn *grpc.ClientConn, mongoDB *repository.Processe
 		processedTopic:    processedTopic,
 		deadLetterTopic:   deadLetterTopic,
 		logger:            logger,
-		mongoBatchSize:    200,                                   // Batch size for MongoDB writes
-		mongoFlushTime:    5 * time.Second,                       // MongoDB flush interval
-		kafkaBatchSize:    100,                                   // Batch size for Kafka writes
-		kafkaBatchTimeout: 100 * time.Millisecond,                // Kafka batch timeout
-		circuitBreaker:    NewCircuitBreaker(10, 15*time.Second), // 10 failures, 15s timeout
-		randomDropRate:    0.005,                                 // 0.5% random drop rate
+		mongoBatchSize:    200,                                  // Batch size for MongoDB writes
+		mongoFlushTime:    5 * time.Second,                      // MongoDB flush interval
+		kafkaBatchSize:    100,                                  // Batch size for Kafka writes
+		kafkaBatchTimeout: 100 * time.Millisecond,               // Kafka batch timeout
+		circuitBreaker:    NewCircuitBreaker(5, 30*time.Second), // 5 failures, 30s timeout
+		randomDropRate:    0.005,                                // 0.5% random drop rate
 	}
 
 	// Start batch processing ticker
@@ -140,12 +147,13 @@ func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byt
 
 	// Check circuit breaker before gRPC call
 	if p.circuitBreaker.IsOpen() {
-		p.logger.Warn("Circuit breaker is open, skipping sentiment analysis",
-			zap.String("comment_id", comment.CommentID))
+		p.logger.Warn("Circuit breaker is open, pausing message consumption",
+			zap.String("comment_id", comment.CommentID),
+			zap.Int("failures", p.circuitBreaker.GetFailures()))
 
-		// Create processed comment with unknown sentiment
-		processedComment := models.NewProcessedComment(comment, sentiment.Sentiment_SENTIMENT_UNKNOWN, 0.0)
-		return p.publishProcessedComment(ctx, processedComment)
+		// Return error to trigger Kafka consumer retry/backoff
+		// This prevents processing messages when gRPC service is unavailable
+		return fmt.Errorf("circuit breaker open: gRPC service unavailable")
 	}
 
 	// Analyze sentiment with retry logic
