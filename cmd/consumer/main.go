@@ -124,27 +124,37 @@ func main() {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	// Start Kafka consumer with retry
-	go func() {
-		for {
-			err := kafka.ConsumeMessages(ctx, *broker, *rawTopic, *groupID, logger, processor.ProcessMessage)
-			if err != nil {
-				logger.Error("Kafka consumer error", zap.Error(err))
+	// Create pausable consumer
+	consumer := kafka.NewPausableConsumer(processor.ProcessMessage, *broker, *rawTopic, *groupID, logger)
 
-				// Check if context is cancelled
-				select {
-				case <-ctx.Done():
-					logger.Info("Kafka consumer stopping due to context cancellation")
-					return
-				default:
-					// Retry with exponential backoff
-					logger.Info("Retrying Kafka consumer connection in 5 seconds...")
-					time.Sleep(5 * time.Second)
-					continue
+	// Set circuit breaker for immediate checking
+	consumer.SetCircuitBreaker(processor)
+
+	// Start circuit breaker monitoring goroutine
+	go func() {
+		ticker := time.NewTicker(1 * time.Second) // Check every 1 second
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				// Only pause if circuit breaker is open and consumer is not already paused
+				if processor.IsCircuitBreakerOpen() && !consumer.IsPaused() {
+					logger.Info("Circuit breaker is open, pausing consumer to prevent new message consumption")
+					consumer.SetPaused(true)
+				} else if !processor.IsCircuitBreakerOpen() && consumer.IsPaused() {
+					logger.Info("Circuit breaker is closed, resuming consumer")
+					consumer.SetPaused(false)
 				}
 			}
-			break
 		}
+	}()
+
+	// Start pausable consumer
+	go func() {
+		consumer.Run(ctx)
 	}()
 
 	// Wait for shutdown signal

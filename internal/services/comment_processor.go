@@ -147,13 +147,13 @@ func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byt
 
 	// Check circuit breaker before gRPC call
 	if p.circuitBreaker.IsOpen() {
-		p.logger.Warn("Circuit breaker is open, pausing message consumption",
+		p.logger.Warn("Circuit breaker is open, processing message with unknown sentiment",
 			zap.String("comment_id", comment.CommentID),
 			zap.Int("failures", p.circuitBreaker.GetFailures()))
 
-		// Return error to trigger Kafka consumer retry/backoff
-		// This prevents processing messages when gRPC service is unavailable
-		return fmt.Errorf("circuit breaker open: gRPC service unavailable")
+		// Process message with unknown sentiment when circuit breaker is open
+		processedComment := models.NewProcessedComment(comment, sentiment.Sentiment_SENTIMENT_UNKNOWN, 0.0)
+		return p.publishProcessedComment(ctx, processedComment)
 	}
 
 	// Analyze sentiment with retry logic
@@ -162,9 +162,6 @@ func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byt
 		p.logger.Error("Sentiment analysis failed after retries",
 			zap.String("comment_id", comment.CommentID),
 			zap.Error(err))
-
-		// Record failure in circuit breaker
-		p.circuitBreaker.RecordFailure()
 
 		// Create processed comment with unknown sentiment
 		processedComment := models.NewProcessedComment(comment, sentiment.Sentiment_SENTIMENT_UNKNOWN, 0.0)
@@ -193,6 +190,15 @@ func (p *CommentProcessor) analyzeSentimentWithRetry(ctx context.Context, text s
 	var lastErr error
 
 	for attempt := 0; attempt < maxRetries; attempt++ {
+		// Check circuit breaker before each attempt
+		if p.circuitBreaker.IsOpen() {
+			p.logger.Debug("Circuit breaker is open, skipping sentiment analysis",
+				zap.String("text", text),
+				zap.Int("attempt", attempt+1),
+				zap.Int("failures", p.circuitBreaker.GetFailures()))
+			return nil, fmt.Errorf("circuit breaker open: gRPC service unavailable")
+		}
+
 		// Create context with timeout
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 
@@ -219,6 +225,18 @@ func (p *CommentProcessor) analyzeSentimentWithRetry(ctx context.Context, text s
 			zap.String("text", text),
 			zap.Error(err),
 			zap.Int("attempt", attempt+1))
+
+		// Record failure in circuit breaker
+		p.circuitBreaker.RecordFailure()
+
+		// Check if circuit breaker opened after this failure
+		if p.circuitBreaker.IsOpen() {
+			p.logger.Info("Circuit breaker opened after failure, stopping retries",
+				zap.String("text", text),
+				zap.Int("attempt", attempt+1),
+				zap.Int("failures", p.circuitBreaker.GetFailures()))
+			return nil, fmt.Errorf("circuit breaker opened: gRPC service unavailable")
+		}
 
 		// Exponential backoff: 1s, 2s, 4s
 		if attempt < maxRetries-1 {
@@ -319,6 +337,11 @@ func (p *CommentProcessor) publishToKafka(ctx context.Context, comment *models.P
 		BatchTimeout: p.kafkaBatchTimeout,
 	}
 	return kafka.PublishMessage(ctx, p.broker, p.processedTopic, comment, config, p.logger)
+}
+
+// IsCircuitBreakerOpen returns whether the circuit breaker is currently open
+func (p *CommentProcessor) IsCircuitBreakerOpen() bool {
+	return p.circuitBreaker.IsOpen()
 }
 
 // Close cleans up resources
