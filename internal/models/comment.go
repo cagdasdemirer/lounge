@@ -1,0 +1,68 @@
+package models
+
+type Channel int
+
+const (
+	ChannelFacebook    Channel = 1
+	ChannelGoogleMaps  Channel = 2
+	ChannelYelp        Channel = 3
+	ChannelTripAdvisor Channel = 4
+	ChannelZomato      Channel = 5
+	ChannelFoursquare  Channel = 6
+)
+
+type Category int
+
+const (
+	CategoryTaste    Category = 1
+	CategoryService  Category = 2
+	CategoryAmbiance Category = 3
+	CategoryHygiene  Category = 4
+	CategoryVariety  Category = 5
+	CategoryPrice    Category = 6
+)
+
+// Slices for fast random selection
+var Channels = []Channel{
+	ChannelFacebook,
+	ChannelGoogleMaps,
+	ChannelYelp,
+	ChannelTripAdvisor,
+	ChannelZomato,
+	ChannelFoursquare,
+}
+
+var Categories = []Category{
+	CategoryTaste,
+	CategoryService,
+	CategoryAmbiance,
+	CategoryHygiene,
+	CategoryVariety,
+	CategoryPrice,
+}
+
+// Maps for string conversion
+var ChannelMap = map[Channel]string{
+	ChannelFacebook:    "facebook",
+	ChannelGoogleMaps:  "google_maps",
+	ChannelYelp:        "yelp",
+	ChannelTripAdvisor: "trip_advisor",
+	ChannelZomato:      "zomato",
+	ChannelFoursquare:  "foursquare",
+}
+var CategoryMap = map[Category]string{
+	CategoryTaste:    "taste",
+	CategoryService:  "service",
+	CategoryAmbiance: "ambiance",
+	CategoryHygiene:  "hygiene",
+	CategoryVariety:  "variety",
+	CategoryPrice:    "price",
+}
+
+type Comment struct {
+	CommentID  string   `json:"commentId" bson:"comment_id"`
+	ChannelID  Channel  `json:"channelId" bson:"channel_id"`
+	CategoryID Category `json:"categoryId" bson:"category_id"`
+	Text       string   `json:"text" bson:"text"`
+	ReceivedAt string   `json:"receivedAt" bson:"received_at"`
+}

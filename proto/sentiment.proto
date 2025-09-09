@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package sentiment;
+
+option go_package = "./proto/sentiment";
+
+service SentimentService {
+  rpc AnalyzeSentiment(AnalyzeRequest) returns (AnalyzeResponse);
+}
+
+message AnalyzeRequest {
+  string text = 1;
+}
+
+message AnalyzeResponse {
+  Sentiment sentiment = 1;
+  float confidence = 2;
+}
+
+enum Sentiment {
+  SENTIMENT_UNKNOWN = 0;
+  SENTIMENT_POSITIVE = 1;
+  SENTIMENT_NEGATIVE = 2;
+  SENTIMENT_NEUTRAL = 3;
+}
