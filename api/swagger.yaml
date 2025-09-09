@@ -1,0 +1,214 @@
+basePath: /api/v1
+definitions:
+  main.CommentAPIResponse:
+    properties:
+      category_id:
+        type: string
+      channel_id:
+        type: string
+      comment_id:
+        type: string
+      confidence:
+        type: number
+      created_at:
+        type: string
+      processed_at:
+        type: string
+      received_at:
+        type: string
+      sentiment:
+        type: string
+      text:
+        type: string
+    type: object
+  main.CommentListResponse:
+    properties:
+      comments:
+        items:
+          $ref: '#/definitions/main.CommentAPIResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/main.PaginationInfo'
+      query_time_ms:
+        type: integer
+      total_count:
+        type: integer
+    type: object
+  main.PaginationInfo:
+    properties:
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  main.SingleCommentAPIResponse:
+    properties:
+      comment:
+        $ref: '#/definitions/main.CommentAPIResponse'
+      query_time_ms:
+        type: integer
+    type: object
+host: localhost:8080
+info:
+  contact:
+    email: support@swagger.io
+    name: API Support
+    url: http://www.swagger.io/support
+  description: A high-performance REST API for comment sentiment analysis
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  termsOfService: http://swagger.io/terms/
+  title: Lounge REST API
+  version: "1.0"
+paths:
+  /comments:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve processed comments with filtering, pagination, and sorting
+        options
+      parameters:
+      - description: Filter by sentiment
+        enum:
+        - positive
+        - negative
+        - neutral
+        - unknown
+        in: query
+        name: sentiment
+        type: string
+      - description: Filter by channel
+        enum:
+        - facebook
+        - google_maps
+        - yelp
+        - trip_advisor
+        - zomato
+        - foursquare
+        in: query
+        name: channel
+        type: string
+      - description: Filter by category
+        enum:
+        - taste
+        - service
+        - ambiance
+        - hygiene
+        - variety
+        - price
+        in: query
+        name: category
+        type: string
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Items per page (1-100)
+        in: query
+        name: per_page
+        type: integer
+      - default: created_at
+        description: Sort field
+        enum:
+        - created_at
+        - processed_at
+        - received_at
+        - confidence
+        - sentiment
+        in: query
+        name: sort_by
+        type: string
+      - default: desc
+        description: Sort order
+        enum:
+        - asc
+        - desc
+        in: query
+        name: sort_order
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.CommentListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get processed comments
+      tags:
+      - comments
+  /comments/{comment_id}:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve a specific comment by its unique ID
+      parameters:
+      - description: Comment ID
+        in: path
+        name: comment_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.SingleCommentAPIResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get comment by ID
+      tags:
+      - comments
+securityDefinitions:
+  ApiKeyAuth:
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
