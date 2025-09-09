@@ -54,6 +54,64 @@ func EnsureTopic(broker, topic string, numPartitions, replicationFactor int, ret
 	return nil
 }
 
+func ConsumeMessages(ctx context.Context, broker, topic, groupID string, logger *zap.Logger, messageHandler func(context.Context, []byte) error) error {
+	reader := kafka.NewReader(kafka.ReaderConfig{
+		Brokers:  []string{broker},
+		Topic:    topic,
+		GroupID:  groupID,
+		MinBytes: 10e3, // 10KB
+		MaxBytes: 10e6, // 10MB
+	})
+	defer reader.Close()
+
+	// Semaphore to limit concurrent message processing
+	semaphore := make(chan struct{}, 100) // Max 100 concurrent messages
+
+	logger.Info("Starting Kafka consumer",
+		zap.String("broker", broker),
+		zap.String("topic", topic),
+		zap.String("group_id", groupID),
+		zap.Int("max_concurrent", 100))
+
+	for {
+		select {
+		case <-ctx.Done():
+			logger.Info("Kafka consumer stopping due to context cancellation")
+			return ctx.Err()
+		default:
+			msg, err := reader.ReadMessage(ctx)
+			if err != nil {
+				if ctx.Err() != nil {
+					logger.Info("Kafka consumer stopped due to context cancellation")
+					return ctx.Err()
+				}
+				logger.Error("read message failed", zap.Error(err))
+				continue
+			}
+
+			// Acquire semaphore (blocks if at capacity)
+			semaphore <- struct{}{}
+
+			// Process message in goroutine for async processing
+			go func(msg kafka.Message) {
+				defer func() { <-semaphore }() // Release semaphore when done
+
+				if err := messageHandler(ctx, msg.Value); err != nil {
+					logger.Error("handle message failed",
+						zap.Error(err),
+						zap.Int("partition", msg.Partition),
+						zap.Int64("offset", msg.Offset))
+				} else {
+					logger.Debug("message processed successfully",
+						zap.String("topic", topic),
+						zap.Int("partition", msg.Partition),
+						zap.Int64("offset", msg.Offset))
+				}
+			}(msg)
+		}
+	}
+}
+
 // PublishConfig defines configuration for Kafka publishing
 type PublishConfig struct {
 	Async        bool
@@ -145,4 +203,21 @@ func PublishMessageAsync(broker, topic string, message interface{}, logger *zap.
 	}()
 
 	return errChan
+}
+
+func PublishProcessedComment(ctx context.Context, broker, topic string, comment interface{}, logger *zap.Logger) error {
+	config := DefaultPublishConfig("consumer")
+	return PublishMessage(ctx, broker, topic, comment, config, logger)
+}
+
+func PublishToDeadLetter(ctx context.Context, broker, topic string, errorData interface{}, originalMessage []byte, logger *zap.Logger) error {
+	// Create dead letter message
+	deadLetterMessage := map[string]interface{}{
+		"error":            errorData,
+		"original_message": string(originalMessage),
+		"failed_at":        time.Now().UTC(),
+	}
+
+	config := DefaultPublishConfig("dead-letter")
+	return PublishMessage(ctx, broker, topic, deadLetterMessage, config, logger)
 }

@@ -1,1 +1,158 @@
 package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/cagdasdemirer/lounge/internal"
+	"github.com/cagdasdemirer/lounge/internal/db"
+	"github.com/cagdasdemirer/lounge/internal/db/repository"
+	"github.com/cagdasdemirer/lounge/internal/kafka"
+	"github.com/cagdasdemirer/lounge/internal/services"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+)
+
+func main() {
+	// Load environment variables from .env file
+	if err := internal.LoadEnv(); err != nil {
+		fmt.Printf("Warning: Failed to load .env file: %v\n", err)
+		// Continue execution - environment variables might be set elsewhere
+	}
+
+	broker := flag.String("broker", "localhost:9092", "Kafka broker address")
+	rawTopic := flag.String("raw-topic", "comments", "Kafka topic for raw comments")
+	processedTopic := flag.String("processed-topic", "processed-comments", "Kafka topic for processed comments")
+	grpcEndpoint := flag.String("grpc-endpoint", "localhost:50051", "gRPC sentiment analysis endpoint")
+	groupID := flag.String("group-id", "comment-processor", "Kafka consumer group ID")
+	flag.Parse()
+
+	config := zap.NewProductionConfig()
+	config.EncoderConfig.TimeKey = "ts"
+	config.EncoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
+
+	logger, err := config.Build()
+	if err != nil {
+		fmt.Printf("Failed to create logger: %v\n", err)
+		os.Exit(1)
+	}
+	defer logger.Sync()
+
+	logger.Info("Starting comment processor consumer",
+		zap.String("broker", *broker),
+		zap.String("raw_topic", *rawTopic),
+		zap.String("processed_topic", *processedTopic),
+		zap.String("grpc_endpoint", *grpcEndpoint),
+		zap.String("group_id", *groupID))
+
+	if err := kafka.EnsureTopic(*broker, *rawTopic, 3, 1, 604800000, "gzip", logger); err != nil {
+		logger.Fatal("Failed to ensure raw topic", zap.Error(err))
+	}
+
+	if err := kafka.EnsureTopic(*broker, *processedTopic, 3, 1, 604800000, "gzip", logger); err != nil {
+		logger.Fatal("Failed to ensure processed topic", zap.Error(err))
+	}
+
+	if err := kafka.EnsureTopic(*broker, "dead-letter-queue", 3, 1, 604800000, "gzip", logger); err != nil {
+		logger.Fatal("Failed to ensure dead letter queue topic", zap.Error(err))
+	}
+
+	// Create gRPC connection with retry
+	var grpcConn *grpc.ClientConn
+	for i := 0; i < 5; i++ {
+		conn, err := grpc.Dial(*grpcEndpoint, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err == nil {
+			grpcConn = conn
+			break
+		}
+
+		logger.Warn("Failed to connect to gRPC server, retrying...",
+			zap.Int("attempt", i+1),
+			zap.Int("max_retries", 5),
+			zap.Error(err))
+
+		if i < 4 {
+			time.Sleep(time.Duration(i+1) * time.Second) // Exponential backoff
+		}
+	}
+	if grpcConn == nil {
+		logger.Fatal("Failed to connect to gRPC server after 5 attempts")
+	}
+	defer grpcConn.Close()
+
+	// Create MongoDB client with retry
+	var mongoClient *db.MongoDB
+	for i := 0; i < 5; i++ {
+		client, err := db.NewMongoDB(logger)
+		if err == nil {
+			mongoClient = client
+			break
+		}
+
+		logger.Warn("Failed to create MongoDB client, retrying...",
+			zap.Int("attempt", i+1),
+			zap.Int("max_retries", 5),
+			zap.Error(err))
+
+		if i < 4 {
+			time.Sleep(time.Duration(i+1) * time.Second) // Exponential backoff
+		}
+	}
+	if mongoClient == nil {
+		logger.Fatal("Failed to create MongoDB client after 5 attempts")
+	}
+	defer mongoClient.Close()
+
+	// Create MongoDB repository
+	mongoRepo := repository.NewProcessedCommentDB(mongoClient, logger)
+
+	// Create comment processor
+	processor := services.NewCommentProcessor(grpcConn, mongoRepo, *broker, *processedTopic, "dead-letter-queue", logger)
+	defer processor.Close() // Clean up processor resources
+
+	// Setup graceful shutdown
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+
+	// Start Kafka consumer with retry
+	go func() {
+		for {
+			err := kafka.ConsumeMessages(ctx, *broker, *rawTopic, *groupID, logger, processor.ProcessMessage)
+			if err != nil {
+				logger.Error("Kafka consumer error", zap.Error(err))
+
+				// Check if context is cancelled
+				select {
+				case <-ctx.Done():
+					logger.Info("Kafka consumer stopping due to context cancellation")
+					return
+				default:
+					// Retry with exponential backoff
+					logger.Info("Retrying Kafka consumer connection in 5 seconds...")
+					time.Sleep(5 * time.Second)
+					continue
+				}
+			}
+			break
+		}
+	}()
+
+	// Wait for shutdown signal
+	<-sigChan
+	logger.Info("Shutting down consumer...")
+	cancel()
+
+	// Give some time for graceful shutdown
+	time.Sleep(2 * time.Second)
+	logger.Info("Consumer stopped")
+}
