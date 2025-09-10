@@ -108,7 +108,6 @@ func main() {
 	if mongoClient == nil {
 		logger.Fatal("Failed to create MongoDB client after 5 attempts")
 	}
-	defer mongoClient.Close()
 
 	// Create MongoDB repository
 	mongoRepo := repository.NewProcessedCommentDB(mongoClient, logger)
@@ -164,5 +163,14 @@ func main() {
 
 	// Give some time for graceful shutdown
 	time.Sleep(2 * time.Second)
+
+	// Explicitly close MongoDB connection with logging
+	logger.Info("Closing MongoDB connection...")
+	if err := mongoClient.Close(); err != nil {
+		logger.Error("Failed to close MongoDB connection", zap.Error(err))
+	} else {
+		logger.Info("MongoDB connection closed successfully")
+	}
+
 	logger.Info("Consumer stopped")
 }
