@@ -38,7 +38,14 @@ func main() {
 	minMs := flag.Int("minMs", 100, "Minimum number of milliseconds between comments")
 	maxMs := flag.Int("maxMs", 1000, "Maximum number of milliseconds between comments")
 	stopAfter := flag.Int("stopAfter", 0, "Stop after N comments (0 = infinite)")
-	broker := flag.String("broker", "localhost:9092", "Kafka broker address")
+	// Get Kafka URI from environment or use default
+	kafkaURI, err := internal.GetKafkaURI()
+	if err != nil {
+		fmt.Printf("Warning: Failed to get Kafka URI: %v\n", err)
+		kafkaURI = "localhost:9092"
+	}
+
+	broker := flag.String("broker", kafkaURI, "Kafka broker address")
 	topic := flag.String("topic", "comments", "Kafka topic name")
 	flag.Parse()
 

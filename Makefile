@@ -11,7 +11,7 @@ PROTOC=protoc
 PROTO_DIR=proto
 PROTO_FILES=$(shell find $(PROTO_DIR) -name "*.proto")
 
-.PHONY: all build clean deps run run-sentiment run-producer run-consumer run-rest-api stop
+.PHONY: all build clean deps run run-sentiment run-producer run-consumer run-rest-api stop docker-build docker-up docker-down docker-logs docker-clean
 
 all: build
 
@@ -173,6 +173,57 @@ docs:
 	@echo "API documentation is available at: http://localhost:8080/swagger/index.html"
 	@echo "Swagger files are committed in the api/ directory"
 
+# Docker Commands
+docker-build:
+	@echo "Building Docker images for all services..."
+	cd docker && docker-compose build
+
+docker-up:
+	@echo "Starting all services with Docker Compose..."
+	cd docker && docker-compose up -d
+	@echo "All services started! Check status with 'make docker-status'"
+	@echo "Services available:"
+	@echo "  - REST API: http://localhost:8080"
+	@echo "  - Swagger UI: http://localhost:8080/swagger/index.html"
+	@echo "  - MongoDB: localhost:27017"
+	@echo "  - Redis: localhost:6379"
+	@echo "  - Kafka: localhost:9092"
+
+docker-down:
+	@echo "Stopping all Docker services..."
+	cd docker && docker-compose down
+	@echo "All services stopped."
+
+docker-logs:
+	@echo "Showing logs for all services..."
+	cd docker && docker-compose logs -f
+
+docker-logs-service:
+	@echo "Available services: mongodb, redis, kafka, sentiment, consumer, producer, rest-api"
+	@echo "Usage: make docker-logs-service SERVICE=<service-name>"
+	@if [ -z "$(SERVICE)" ]; then echo "Please specify SERVICE=<service-name>"; exit 1; fi
+	cd docker && docker-compose logs -f $(SERVICE)
+
+docker-status:
+	@echo "Checking Docker services status..."
+	cd docker && docker-compose ps
+
+docker-clean:
+	@echo "Cleaning Docker resources..."
+	cd docker && docker-compose down -v --remove-orphans
+	docker system prune -f
+	@echo "Docker cleanup completed."
+
+docker-restart:
+	@echo "Restarting all services..."
+	cd docker && docker-compose restart
+	@echo "All services restarted."
+
+docker-rebuild:
+	@echo "Rebuilding and starting all services..."
+	cd docker && docker-compose up -d --build
+	@echo "All services rebuilt and started."
+
 # Help
 help:
 	@echo "Lounge - Comment Sentiment Analysis System"
@@ -187,8 +238,8 @@ help:
 	@echo "  make clean           - Clean build artifacts"
 	@echo "  make clean-all       - Clean everything including logs and temp files"
 	@echo ""
-	@echo "Run Commands:"
-	@echo "  make run             - Build and run all services"
+	@echo "Run Commands (Local):"
+	@echo "  make run             - Build and run all services locally"
 	@echo "  make run-custom      - Run with custom configuration"
 	@echo "  make start           - Quick start (build + run)"
 	@echo "  make run-sentiment   - Run sentiment service only"
@@ -199,14 +250,27 @@ help:
 	@echo "  make run-consumer-debug - Run consumer in debug mode"
 	@echo "  make run-rest-api-debug - Run REST API in debug mode"
 	@echo ""
+	@echo "Docker Commands:"
+	@echo "  make docker-build    - Build all Docker images"
+	@echo "  make docker-up       - Start all services with Docker Compose"
+	@echo "  make docker-down     - Stop all Docker services"
+	@echo "  make docker-logs     - Show logs for all services"
+	@echo "  make docker-logs-service SERVICE=<name> - Show logs for specific service"
+	@echo "  make docker-status   - Check Docker services status"
+	@echo "  make docker-restart  - Restart all services"
+	@echo "  make docker-rebuild  - Rebuild and start all services"
+	@echo "  make docker-clean    - Clean Docker resources and volumes"
+	@echo ""
 	@echo "Management Commands:"
-	@echo "  make stop            - Stop all services gracefully"
-	@echo "  make force-stop      - Force stop all services immediately"
-	@echo "  make status          - Check status of all services"
+	@echo "  make stop            - Stop all local services gracefully"
+	@echo "  make force-stop      - Force stop all local services immediately"
+	@echo "  make status          - Check status of all local services"
 	@echo "  make docs            - Show API documentation info"
 	@echo ""
 	@echo "Examples:"
-	@echo "  make setup && make run                    # Complete setup and start"
+	@echo "  make setup && make run                    # Complete local setup and start"
+	@echo "  make docker-up                           # Start everything with Docker"
+	@echo "  make docker-logs-service SERVICE=consumer # View consumer logs"
 	@echo "  make run-custom                           # Start with custom settings"
 	@echo "  make run-producer-limited                 # Generate 50 test comments"
 	@echo "  make status                               # Check what's running"

@@ -22,6 +22,8 @@ const (
 	RedisPassword EnvKey = "REDIS_PASSWORD"
 	RedisDB       EnvKey = "REDIS_DB"
 	RedisTTL      EnvKey = "REDIS_TTL_HOURS"
+	KafkaURI      EnvKey = "KAFKA_URI"
+	GRPCEndpoint  EnvKey = "GRPC_ENDPOINT"
 )
 
 func GetMongoURI() (string, error) {
@@ -84,6 +86,26 @@ func GetRedisConfig() (host, port, password string, db int, ttlHours int, err er
 	}
 
 	return host, port, password, db, ttlHours, nil
+}
+
+// GetKafkaURI returns Kafka URI from environment variables
+func GetKafkaURI() (string, error) {
+	if uri := os.Getenv(string(KafkaURI)); uri != "" {
+		return uri, nil
+	}
+
+	// Default Kafka URI
+	return "localhost:9092", nil
+}
+
+// GetGRPCEndpoint returns gRPC endpoint from environment variables
+func GetGRPCEndpoint() (string, error) {
+	if endpoint := os.Getenv(string(GRPCEndpoint)); endpoint != "" {
+		return endpoint, nil
+	}
+
+	// Default gRPC endpoint
+	return "localhost:50051", nil
 }
 
 // LoadEnv loads environment variables from .env file (default: .env)

@@ -10,10 +10,15 @@ A high-performance microservices architecture for real-time comment sentiment an
 
 ### Prerequisites
 
+**For Local Development:**
 - **Go 1.19+**
 - **MongoDB 4.4+**
 - **Apache Kafka 2.8+**
 - **Redis 6.0+** (for sentiment analysis caching)
+
+**For Docker (Recommended):**
+- **Docker 20.10+**
+- **Docker Compose 2.0+**
 
 ### Installation
 
@@ -23,19 +28,30 @@ git clone <repository-url>
 cd lounge
 ```
 
-2. **Install dependencies:**
+2. **Choose your deployment method:**
+
+#### Option A: Docker (Recommended)
 ```bash
-make setup
+# Start all services with Docker Compose
+make docker-up
+
+# Check service status
+make docker-status
+
+# View logs
+make docker-logs
 ```
 
-3. **Create environment file:**
+#### Option B: Local Development
 ```bash
+# Install dependencies
+make setup
+
+# Create environment file
 cp .env.example .env
 # Edit .env with your configuration
-```
 
-4. **Start all services:**
-```bash
+# Start all services
 make run
 ```
 
@@ -338,9 +354,15 @@ lounge/
 │   ├── kafka/            # Kafka client
 │   ├── models/           # Data models
 │   └── services/         # Business logic
+├── docker/               # Docker configuration
+│   ├── docker-compose.yml # Main orchestration
+│   ├── docker.env        # Environment variables
+│   ├── Dockerfile.*      # Service-specific Dockerfiles
+│   └── .dockerignore     # Build context exclusions
 ├── proto/                # Protocol buffer definitions
 ├── api/                  # Generated API documentation
 ├── bin/                  # Built binaries
+├── scripts/              # Utility scripts
 ├── Makefile             # Build automation
 └── README.md            # This file
 ```
@@ -477,3 +499,184 @@ Redis connection failed, running without cache
 - Check Redis memory usage: `redis-cli info memory`
 - Monitor cache hit rate in logs
 - Adjust TTL based on your use case
+
+## 🐳 Docker Deployment
+
+The entire system can be run using Docker Compose, which is the recommended approach for easy setup and deployment.
+
+### Docker File Structure
+
+All Docker-related files are organized in the `docker/` folder:
+
+```
+docker/
+├── docker-compose.yml    # Main orchestration file
+├── docker.env           # Environment variables
+├── Dockerfile.producer  # Producer service
+├── Dockerfile.consumer  # Consumer service
+├── Dockerfile.sentiment # Sentiment gRPC service
+├── Dockerfile.rest-api  # REST API service
+└── .dockerignore        # Build context exclusions
+```
+
+### Quick Start with Docker
+
+```bash
+# Start all services
+make docker-up
+
+# Check status
+make docker-status
+
+# View logs
+make docker-logs
+
+# Stop all services
+make docker-down
+```
+
+### Docker Services
+
+The Docker setup includes:
+
+| Service | Port | Description |
+|---------|------|-------------|
+| **MongoDB** | 27017 | Database for processed comments |
+| **Redis** | 6379 | Cache for sentiment analysis results |
+| **Kafka** | 9092 | Message broker for comment processing (Bitnami) |
+| **Sentiment** | 50051 | gRPC sentiment analysis service |
+| **Consumer** | - | Processes comments from Kafka |
+| **Producer** | - | Generates test comments |
+| **REST API** | 8080 | HTTP API for querying comments |
+
+**Note:** Uses Bitnami Kafka (single-node, no Zookeeper required)
+
+### Docker Commands
+
+```bash
+# Build all images
+make docker-build
+
+# Start all services
+make docker-up
+
+# Stop all services
+make docker-down
+
+# View logs for all services
+make docker-logs
+
+# View logs for specific service
+make docker-logs-service SERVICE=consumer
+
+# Check service status
+make docker-status
+
+# Restart all services
+make docker-restart
+
+# Rebuild and start
+make docker-rebuild
+
+# Clean up everything
+make docker-clean
+```
+
+### Docker Configuration
+
+The Docker setup uses the following configuration:
+
+- **Organized structure** - All Docker files in `docker/` folder
+- **Bitnami Kafka** - Single-node setup, no Zookeeper required
+- **Multi-stage builds** for optimized image sizes
+- **Non-root users** for security
+- **Health checks** for all services
+- **Persistent volumes** for data storage
+- **Network isolation** with custom bridge network
+- **Environment variables** for easy configuration
+
+### Environment Variables
+
+Docker services use the `docker/docker.env` file for configuration:
+
+```env
+# MongoDB
+MONGO_URI=mongodb://admin:password@mongodb:27017/lounge?authSource=admin
+
+# Redis
+REDIS_HOST=redis
+REDIS_PORT=6379
+
+# Kafka
+KAFKA_BROKER=kafka:29092
+
+# Services
+REST_API_PORT=8080
+SENTIMENT_GRPC_PORT=50051
+```
+
+### Data Persistence
+
+Docker volumes are used for data persistence:
+
+- `mongodb_data` - MongoDB data
+- `redis_data` - Redis data
+- `kafka_data` - Kafka data (Bitnami)
+
+### Monitoring and Logs
+
+```bash
+# View all logs
+make docker-logs
+
+# View specific service logs
+make docker-logs-service SERVICE=rest-api
+
+# Check service health
+make docker-status
+
+# Follow logs in real-time
+docker-compose logs -f consumer
+```
+
+### Troubleshooting Docker
+
+**Services not starting:**
+```bash
+# Check service status
+make docker-status
+
+# View detailed logs
+make docker-logs
+
+# Restart specific service
+docker-compose restart consumer
+```
+
+**Port conflicts:**
+```bash
+# Check what's using ports
+lsof -i :8080
+lsof -i :27017
+lsof -i :6379
+lsof -i :9092
+```
+
+**Clean restart:**
+```bash
+# Stop and remove everything
+make docker-clean
+
+# Start fresh
+make docker-up
+```
+
+**Resource issues:**
+```bash
+# Check Docker resource usage
+docker system df
+docker stats
+
+# Clean up unused resources
+docker system prune -a
+```

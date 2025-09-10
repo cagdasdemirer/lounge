@@ -27,10 +27,23 @@ func main() {
 		// Continue execution - environment variables might be set elsewhere
 	}
 
-	broker := flag.String("broker", "localhost:9092", "Kafka broker address")
+	// Get Kafka URI from environment or use default
+	kafkaURI, err := internal.GetKafkaURI()
+	if err != nil {
+		fmt.Printf("Warning: Failed to get Kafka URI: %v\n", err)
+		kafkaURI = "localhost:9092"
+	}
+
+	broker := flag.String("broker", kafkaURI, "Kafka broker address")
 	rawTopic := flag.String("raw-topic", "comments", "Kafka topic for raw comments")
 	processedTopic := flag.String("processed-topic", "processed-comments", "Kafka topic for processed comments")
-	grpcEndpoint := flag.String("grpc-endpoint", "localhost:50051", "gRPC sentiment analysis endpoint")
+	// Get gRPC endpoint from environment or use default
+	grpcEndpointStr, err := internal.GetGRPCEndpoint()
+	if err != nil {
+		fmt.Printf("Warning: Failed to get gRPC endpoint: %v\n", err)
+		grpcEndpointStr = "localhost:50051"
+	}
+	grpcEndpoint := flag.String("grpc-endpoint", grpcEndpointStr, "gRPC sentiment analysis endpoint")
 	groupID := flag.String("group-id", "comment-processor", "Kafka consumer group ID")
 	flag.Parse()
 
