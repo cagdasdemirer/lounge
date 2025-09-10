@@ -252,20 +252,6 @@ make run-consumer
 make run-rest-api
 ```
 
-### Testing
-
-```bash
-# Run specific package tests (when tests are added)
-go test ./internal/services/...
-```
-
-### Code Generation
-
-```bash
-# Note: Proto files and Swagger docs are committed to the repository
-# No need to generate them locally
-```
-
 ## 📊 API Documentation
 
 ### REST API Endpoints
@@ -473,50 +459,6 @@ lounge/
 └── README.md            # This file
 ```
 
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Run `go test ./...` to ensure all tests pass
-6. Submit a pull request
-
-## 📄 License
-
-MIT License - see LICENSE file for details.
-
-## 🆘 Troubleshooting
-
-### Common Issues
-
-**MongoDB Connection Failed:**
-- Check MongoDB is running
-- Verify connection string in `.env`
-- Ensure network connectivity
-
-**Kafka Connection Failed:**
-- Check Kafka is running
-- Verify broker address
-- Check topic creation
-
-**gRPC Connection Failed:**
-- Ensure sentiment service is running
-- Check port availability
-- Verify network connectivity
-
-**Rate Limit Exceeded:**
-- Wait for rate limit reset
-- Implement client-side backoff
-- Consider increasing rate limits
-
-### Debug Mode
-
-Enable debug logging by setting:
-```bash
-export GIN_MODE=debug
-```
-
 ### Service Dependencies
 
 Start services in this order:
@@ -529,30 +471,6 @@ Start services in this order:
 7. REST API
 
 Or use `make run` to start all services automatically.
-
-## 🔴 Redis Setup
-
-Redis is used to cache sentiment analysis results for improved performance.
-
-### Installation
-
-**Using Docker (Recommended):**
-```bash
-docker run -d --name redis -p 6379:6379 redis:alpine
-```
-
-**Using Homebrew (macOS):**
-```bash
-brew install redis
-brew services start redis
-```
-
-**Using apt (Ubuntu/Debian):**
-```bash
-sudo apt update
-sudo apt install redis-server
-sudo systemctl start redis-server
-```
 
 ### Configuration
 
@@ -580,31 +498,6 @@ Redis configuration is handled through environment variables with sensible defau
 - **Expected Hit Rate**: 50-90% for repeated text patterns
 - **Memory Usage**: Minimal (only unique text hashes are cached)
 
-### Testing Redis
-
-Test Redis connection:
-```bash
-redis-cli ping
-# Should return: PONG
-```
-
-View cached keys:
-```bash
-redis-cli keys "sentiment:*"
-```
-
-### Redis Troubleshooting
-
-**Redis Connection Failed:**
-If Redis is not available, the service will log a warning and continue without caching:
-```
-Redis connection failed, running without cache
-```
-
-**Cache Performance Issues:**
-- Check Redis memory usage: `redis-cli info memory`
-- Monitor cache hit rate in logs
-- Adjust TTL based on your use case
 
 ## 🐳 Docker Deployment
 
