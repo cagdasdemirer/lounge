@@ -4,7 +4,9 @@ import (
 	"context"
 	"hash/fnv"
 	"math"
+	"time"
 
+	"github.com/cagdasdemirer/lounge/internal/cache"
 	"github.com/cagdasdemirer/lounge/proto/sentiment"
 	"go.uber.org/zap"
 )
@@ -12,6 +14,8 @@ import (
 type SentimentService struct {
 	sentiment.UnimplementedSentimentServiceServer
 	logger *zap.Logger
+	cache  cache.SentimentCache
+	ttl    time.Duration
 	// Weights for sentiment distribution [unknown, positive, negative, neutral]
 	weights [4]float32
 }
@@ -19,6 +23,18 @@ type SentimentService struct {
 func NewSentimentService(logger *zap.Logger) *SentimentService {
 	return &SentimentService{
 		logger: logger,
+		cache:  nil,            // No cache by default
+		ttl:    24 * time.Hour, // Default 24 hours
+		// Default weights: [unknown=0.05, positive=0.4, negative=0.4, neutral=0.15]
+		weights: [4]float32{0.05, 0.4, 0.4, 0.15},
+	}
+}
+
+func NewSentimentServiceWithCache(logger *zap.Logger, cache cache.SentimentCache, ttl time.Duration) *SentimentService {
+	return &SentimentService{
+		logger: logger,
+		cache:  cache,
+		ttl:    ttl,
 		// Default weights: [unknown=0.05, positive=0.4, negative=0.4, neutral=0.15]
 		weights: [4]float32{0.05, 0.4, 0.4, 0.15},
 	}
@@ -44,10 +60,24 @@ func (s *SentimentService) AnalyzeSentiment(ctx context.Context, req *sentiment.
 	// Hash the input text for deterministic results
 	hash := s.hashText(text)
 
-	// Map hash to sentiment using weighted distribution
-	sentimentValue := s.getWeightedSentiment(hash)
+	// Check cache first if available
+	if s.cache != nil {
+		if cached, err := s.cache.Get(ctx, hash); err != nil {
+			s.logger.Warn("Cache lookup failed, proceeding with analysis",
+				zap.Uint32("hash", hash),
+				zap.Error(err))
+		} else if cached != nil {
+			s.logger.Info("Cache hit for sentiment analysis",
+				zap.String("text", text),
+				zap.String("sentiment", cached.Sentiment.String()),
+				zap.Float32("confidence", cached.Confidence),
+				zap.Uint32("hash", hash))
+			return cached, nil
+		}
+	}
 
-	// Calculate confidence based on sentiment type and hash
+	// Cache miss or no cache - perform analysis
+	sentimentValue := s.getWeightedSentiment(hash)
 	confidence := s.calculateConfidence(hash, sentimentValue)
 
 	var sentimentType sentiment.Sentiment
@@ -64,16 +94,28 @@ func (s *SentimentService) AnalyzeSentiment(ctx context.Context, req *sentiment.
 		sentimentType = sentiment.Sentiment_SENTIMENT_UNKNOWN
 	}
 
+	response := &sentiment.AnalyzeResponse{
+		Sentiment:  sentimentType,
+		Confidence: confidence,
+	}
+
+	// Cache the result if cache is available
+	if s.cache != nil {
+		if err := s.cache.Set(ctx, hash, response, s.ttl); err != nil {
+			s.logger.Warn("Failed to cache sentiment analysis result",
+				zap.Uint32("hash", hash),
+				zap.Error(err))
+		}
+	}
+
 	s.logger.Info("Analyzed sentiment",
 		zap.String("text", text),
 		zap.String("sentiment", sentimentType.String()),
 		zap.Float32("confidence", confidence),
-		zap.Uint32("hash", hash))
+		zap.Uint32("hash", hash),
+		zap.Bool("cached", false))
 
-	return &sentiment.AnalyzeResponse{
-		Sentiment:  sentimentType,
-		Confidence: confidence,
-	}, nil
+	return response, nil
 }
 
 // hashText creates a deterministic hash from text

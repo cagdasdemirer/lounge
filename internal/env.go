@@ -1,9 +1,9 @@
 package internal
 
 import (
-	"errors"
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/joho/godotenv"
 )
@@ -17,45 +17,78 @@ const (
 	MongoHost     EnvKey = "MONGO_HOST"
 	MongoPort     EnvKey = "MONGO_PORT"
 	MongoURI      EnvKey = "MONGO_URI"
+	RedisHost     EnvKey = "REDIS_HOST"
+	RedisPort     EnvKey = "REDIS_PORT"
+	RedisPassword EnvKey = "REDIS_PASSWORD"
+	RedisDB       EnvKey = "REDIS_DB"
+	RedisTTL      EnvKey = "REDIS_TTL_HOURS"
 )
 
-func (key EnvKey) GetValue() (string, error) {
-	value := os.Getenv(string(key))
-	if value == "" {
-		return "", errors.New("Environment variable " + string(key) + " is not set !")
-	}
-	return value, nil
-}
-
 func GetMongoURI() (string, error) {
-	// Try to get MONGO_URI first
 	if uri := os.Getenv(string(MongoURI)); uri != "" {
 		return uri, nil
 	}
 
-	// Build from individual components
-	user, err := MongoUser.GetValue()
-	if err != nil {
-		return "", err
+	user := os.Getenv(string(MongoUser))
+	if user == "" {
+		user = "admin" // Default MongoDB user
 	}
 
-	password, err := MongoPassword.GetValue()
-	if err != nil {
-		return "", err
+	password := os.Getenv(string(MongoPassword))
+	if password == "" {
+		password = "password" // Default MongoDB password
 	}
 
-	host, err := MongoHost.GetValue()
-	if err != nil {
-		return "", err
+	host := os.Getenv(string(MongoHost))
+	if host == "" {
+		host = "localhost" // Default MongoDB host
 	}
 
-	port, err := MongoPort.GetValue()
-	if err != nil {
-		return "", err
+	port := os.Getenv(string(MongoPort))
+	if port == "" {
+		port = "27017" // Default MongoDB port
 	}
 
 	uri := fmt.Sprintf("mongodb://%s:%s@%s:%s", user, password, host, port)
 	return uri, nil
+}
+
+// GetRedisConfig returns Redis configuration from environment variables
+func GetRedisConfig() (host, port, password string, db int, ttlHours int, err error) {
+	// Default values
+	host = "localhost"
+	port = "6379"
+	password = ""
+	db = 0
+	ttlHours = 24
+
+	// Override with environment variables if set
+	if h := os.Getenv(string(RedisHost)); h != "" {
+		host = h
+	}
+	if p := os.Getenv(string(RedisPort)); p != "" {
+		port = p
+	}
+	if pass := os.Getenv(string(RedisPassword)); pass != "" {
+		password = pass
+	}
+	if d := os.Getenv(string(RedisDB)); d != "" {
+		if dbInt, parseErr := strconv.Atoi(d); parseErr == nil {
+			db = dbInt
+		}
+	}
+	if t := os.Getenv(string(RedisTTL)); t != "" {
+		if ttlInt, parseErr := strconv.Atoi(t); parseErr == nil && ttlInt > 0 {
+			ttlHours = ttlInt
+		}
+	}
+
+	return host, port, password, db, ttlHours, nil
+}
+
+// LoadEnv loads environment variables from .env file (default: .env)
+func LoadEnv() error {
+	return LoadEnvFile(".env")
 }
 
 // LoadEnvFile loads environment variables from a .env file using godotenv
@@ -65,9 +98,4 @@ func LoadEnvFile(filename string) error {
 		return fmt.Errorf("failed to load .env file: %w", err)
 	}
 	return nil
-}
-
-// LoadEnv loads environment variables from .env file (default: .env)
-func LoadEnv() error {
-	return LoadEnvFile(".env")
 }

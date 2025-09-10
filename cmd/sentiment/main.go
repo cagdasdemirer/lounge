@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"net"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/cagdasdemirer/lounge/internal"
+	"github.com/cagdasdemirer/lounge/internal/cache"
 	"github.com/cagdasdemirer/lounge/internal/services"
 	"github.com/cagdasdemirer/lounge/proto/sentiment"
 	"go.uber.org/zap"
@@ -39,11 +42,39 @@ func main() {
 
 	logger.Info("Starting sentiment analysis gRPC server", zap.String("port", *port))
 
+	// Get Redis configuration
+	redisHost, redisPort, redisPassword, redisDB, ttlHours, err := internal.GetRedisConfig()
+	if err != nil {
+		logger.Fatal("Failed to get Redis configuration", zap.Error(err))
+	}
+
+	// Create Redis cache
+	redisAddr := fmt.Sprintf("%s:%s", redisHost, redisPort)
+	redisCache := cache.NewRedisSentimentCache(redisAddr, redisPassword, redisDB, logger)
+
+	// Test Redis connection
+	ctx := context.Background()
+	if err := redisCache.TestConnection(ctx); err != nil {
+		logger.Warn("Redis connection failed, running without cache", zap.Error(err))
+		redisCache = nil // Disable cache if Redis is not available
+	} else {
+		logger.Info("Redis cache enabled",
+			zap.String("address", redisAddr),
+			zap.Int("db", redisDB),
+			zap.Int("ttl_hours", ttlHours))
+	}
+
 	// Create gRPC server
 	grpcServer := grpc.NewServer()
 
 	// Create and register sentiment service
-	sentimentService := services.NewSentimentService(logger)
+	var sentimentService *services.SentimentService
+	if redisCache != nil {
+		ttl := time.Duration(ttlHours) * time.Hour
+		sentimentService = services.NewSentimentServiceWithCache(logger, redisCache, ttl)
+	} else {
+		sentimentService = services.NewSentimentService(logger)
+	}
 	sentiment.RegisterSentimentServiceServer(grpcServer, sentimentService)
 
 	// Setup graceful shutdown
@@ -66,5 +97,15 @@ func main() {
 	<-sigChan
 	logger.Info("Shutting down gRPC server...")
 	grpcServer.GracefulStop()
+
+	// Close Redis connection if available
+	if redisCache != nil {
+		if err := redisCache.Close(); err != nil {
+			logger.Error("Failed to close Redis connection", zap.Error(err))
+		} else {
+			logger.Info("Redis connection closed")
+		}
+	}
+
 	logger.Info("gRPC server stopped")
 }
