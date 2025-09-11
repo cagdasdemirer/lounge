@@ -40,7 +40,8 @@ The project is **MVP complete** with the following features implemented:
 - ✅ **Docker Compose** with health checks and proper dependencies
 - ✅ **Circuit Breaker** pattern for resilience
 - ✅ **Redis Caching** for sentiment analysis performance
-```- ✅ **MongoDB** with proper indexing and initialization
+- ✅ **Rate Limiting** in gRPC sentiment service (100 req/s)
+- ✅ **MongoDB** with proper indexing and initialization
 - ✅ **Kafka** message processing with dead letter queue
 - ✅ **REST API** with Swagger documentation
 - ✅ **Environment Configuration** with sensible defaults
@@ -167,6 +168,8 @@ make grafana         # Open Grafana in browser
 - Confidence scoring based on sentiment type
 - High-performance gRPC server
 - **Redis caching** for improved performance
+- **Rate limiting** (100 requests/second, configurable)
+- **Request dropping** when rate limit exceeded
 
 **Configuration:**
 ```bash
@@ -194,7 +197,7 @@ make grafana         # Open Grafana in browser
 **Features:**
 - High-performance Gin-based API
 - Advanced filtering and pagination
-- Rate limiting (100 req/min per IP)
+- Rate limiting (100 req/min per IP, configurable)
 - Swagger documentation
 - CORS support and gzip compression
 
@@ -379,6 +382,12 @@ KAFKA_URI=localhost:9092
 
 # gRPC Configuration
 GRPC_ENDPOINT=localhost:50051
+
+# Sentiment Service Configuration
+SENTIMENT_RATE_LIMIT=100
+
+# REST API Configuration
+REST_RATE_LIMIT=100
 ```
 
 **Note:** All services have built-in defaults, so environment variables are optional for basic usage.
@@ -428,9 +437,13 @@ Each service supports various command-line flags:
 - **High Performance:** Hash-based analysis for speed
 - **Redis Caching:** Cache hit rate of 50-90% for repeated text patterns
 - **Cache Performance:** ~0.1ms response time for cached results
+- **Rate Limiting:** 100 requests/second with token bucket algorithm
+- **Request Dropping:** Graceful handling of rate limit exceeded
 
 ### REST API
-- **Rate Limiting:** 100 requests per minute per IP
+- **Rate Limiting:** 100 requests per minute per IP (token bucket, configurable)
+- **Rate Limit Headers:** X-RateLimit-* headers for client awareness
+- **Configuration:** `REST_RATE_LIMIT` environment variable
 - **Caching:** 60-second cache headers
 - **Compression:** Gzip compression for all responses
 - **Connection Pooling:** Optimized MongoDB connections
@@ -480,6 +493,7 @@ make monitoring-logs
 - `lounge_sentiment_requests_total` - Total sentiment analysis requests
 - `lounge_sentiment_cache_hits_total` - Cache hits
 - `lounge_sentiment_cache_miss_total` - Cache misses
+- `lounge_sentiment_rate_limited_total` - Requests dropped due to rate limiting
 
 **Performance Metrics:**
 - `lounge_comment_processing_duration_seconds` - Comment processing time
@@ -491,6 +505,10 @@ make monitoring-logs
 - `lounge_kafka_publish_errors_total` - Kafka publishing errors
 - `lounge_mongodb_write_errors_total` - MongoDB write errors
 - `lounge_processing_errors_total` - General processing errors
+
+**Rate Limiting Metrics:**
+- `lounge_sentiment_rate_limited_total` - gRPC service rate limit hits
+- REST API rate limiting is handled by the limiter middleware (no specific metrics)
 
 ### Default Credentials
 
@@ -523,6 +541,33 @@ All services use structured logging with Zap logger:
 - **DEBUG:** Detailed processing information
 
 ## 🚨 Error Handling
+
+### Rate Limiting
+
+The system implements rate limiting at multiple levels to ensure stability and prevent abuse:
+
+#### REST API Rate Limiting
+- **Limit**: 100 requests per minute per IP address (configurable)
+- **Implementation**: Token bucket algorithm with in-memory storage
+- **Configuration**: `REST_RATE_LIMIT` environment variable
+- **Response**: HTTP 429 (Too Many Requests) when limit exceeded
+- **Headers**: Includes `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
+- **Scope**: Per-client IP address
+
+#### gRPC Sentiment Service Rate Limiting
+- **Limit**: 100 requests per second (configurable)
+- **Implementation**: Token bucket algorithm with configurable rate
+- **Behavior**: Drops requests when rate limit exceeded
+- **Configuration**: `SENTIMENT_RATE_LIMIT` environment variable
+- **Monitoring**: `lounge_sentiment_rate_limited_total` Prometheus metric
+- **Scope**: Global service-wide rate limiting
+
+#### Rate Limiting Features
+- **Graceful Degradation**: Services continue operating when limits are hit
+- **Monitoring**: All rate limiting events are tracked with Prometheus metrics
+- **Configurable**: Both gRPC and REST API rate limits can be adjusted via environment variables
+- **Per-Client**: REST API limits are applied per client IP
+- **Automatic Recovery**: Rate limits reset automatically based on time windows
 
 ### Circuit Breaker Pattern
 The consumer implements a circuit breaker for the gRPC sentiment service:
@@ -815,6 +860,12 @@ KAFKA_URI=kafka:9092
 
 # gRPC
 GRPC_ENDPOINT=sentiment:50051
+
+# Sentiment Service
+SENTIMENT_RATE_LIMIT=100
+
+# REST API Configuration
+REST_RATE_LIMIT=100
 ```
 
 ### Data Persistence

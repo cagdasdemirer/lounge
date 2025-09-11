@@ -94,12 +94,19 @@ func main() {
 	commentRepo := repository.NewProcessedCommentDB(mongoClient, logger)
 
 	// Setup rate limiter
+	rateLimit, err := internal.GetRestRateLimit()
+	if err != nil {
+		logger.Fatal("Failed to get REST rate limit", zap.Error(err))
+	}
+
 	rate := limiter.Rate{
 		Period: 1 * time.Minute,
-		Limit:  100, // 100 requests per minute
+		Limit:  int64(rateLimit), // Configurable requests per minute
 	}
 	store := memory.NewStore()
 	rateLimiter := limiter.New(store, rate)
+
+	logger.Info("REST API rate limiter configured", zap.Int64("requests_per_minute", rateLimit))
 
 	// Setup Gin router
 	gin.SetMode(gin.ReleaseMode)

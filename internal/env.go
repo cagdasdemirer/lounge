@@ -25,6 +25,7 @@ const (
 	KafkaURI      EnvKey = "KAFKA_URI"
 	GRPCEndpoint  EnvKey = "GRPC_ENDPOINT"
 	SentimentRate EnvKey = "SENTIMENT_RATE_LIMIT"
+	RestRateLimit EnvKey = "REST_RATE_LIMIT"
 )
 
 func GetMongoURI() (string, error) {
@@ -120,6 +121,20 @@ func GetSentimentRateLimit() (int64, error) {
 	}
 
 	// Default rate limit: 100 requests per second
+	return 100, nil
+}
+
+// GetRestRateLimit returns REST API rate limit from environment variables
+func GetRestRateLimit() (int64, error) {
+	if rateStr := os.Getenv(string(RestRateLimit)); rateStr != "" {
+		rate, err := strconv.ParseInt(rateStr, 10, 64)
+		if err != nil {
+			return 0, fmt.Errorf("invalid REST_RATE_LIMIT value: %w", err)
+		}
+		return rate, nil
+	}
+
+	// Default rate limit: 100 requests per minute
 	return 100, nil
 }
 

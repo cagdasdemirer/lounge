@@ -308,6 +308,43 @@ func TestGetGRPCEndpoint_WithEnvironmentVariables(t *testing.T) {
 	})
 }
 
+func TestGetRestRateLimit_WithEnvironmentVariables(t *testing.T) {
+	// Save original environment
+	originalEnv := os.Getenv("REST_RATE_LIMIT")
+	defer func() {
+		if originalEnv == "" {
+			os.Unsetenv("REST_RATE_LIMIT")
+		} else {
+			os.Setenv("REST_RATE_LIMIT", originalEnv)
+		}
+	}()
+
+	t.Run("With REST_RATE_LIMIT set", func(t *testing.T) {
+		os.Setenv("REST_RATE_LIMIT", "200")
+
+		rate, err := GetRestRateLimit()
+		require.NoError(t, err)
+		assert.Equal(t, int64(200), rate)
+	})
+
+	t.Run("With no REST_RATE_LIMIT set (default)", func(t *testing.T) {
+		os.Unsetenv("REST_RATE_LIMIT")
+
+		rate, err := GetRestRateLimit()
+		require.NoError(t, err)
+		assert.Equal(t, int64(100), rate)
+	})
+
+	t.Run("With invalid REST_RATE_LIMIT value", func(t *testing.T) {
+		os.Setenv("REST_RATE_LIMIT", "invalid")
+
+		rate, err := GetRestRateLimit()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "invalid REST_RATE_LIMIT value")
+		assert.Equal(t, int64(0), rate)
+	})
+}
+
 func TestLoadEnv_DefaultFile(t *testing.T) {
 	// Test loading default .env file
 	err := LoadEnv()
@@ -421,7 +458,7 @@ func TestDefaultValues(t *testing.T) {
 	envVars := []string{
 		"MONGO_URI", "MONGO_USER", "MONGO_PASSWORD", "MONGO_HOST", "MONGO_PORT",
 		"REDIS_HOST", "REDIS_PORT", "REDIS_PASSWORD", "REDIS_DB", "REDIS_TTL_HOURS",
-		"KAFKA_URI", "GRPC_ENDPOINT",
+		"KAFKA_URI", "GRPC_ENDPOINT", "REST_RATE_LIMIT",
 	}
 
 	for _, env := range envVars {
@@ -454,6 +491,12 @@ func TestDefaultValues(t *testing.T) {
 		endpoint, err := GetGRPCEndpoint()
 		require.NoError(t, err)
 		assert.Equal(t, "localhost:50051", endpoint)
+	})
+
+	t.Run("REST rate limit defaults", func(t *testing.T) {
+		rate, err := GetRestRateLimit()
+		require.NoError(t, err)
+		assert.Equal(t, int64(100), rate)
 	})
 }
 
