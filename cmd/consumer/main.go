@@ -38,7 +38,7 @@ func main() {
 	}
 
 	broker := flag.String("broker", kafkaURI, "Kafka broker address")
-	rawTopic := flag.String("raw-topic", "comments", "Kafka topic for raw comments")
+	rawTopic := flag.String("raw-topic", "raw-comments", "Kafka topic for raw comments")
 	processedTopic := flag.String("processed-topic", "processed-comments", "Kafka topic for processed comments")
 	// Get gRPC endpoint from environment or use default
 	grpcEndpointStr, err := internal.GetGRPCEndpoint()

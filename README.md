@@ -54,8 +54,8 @@ The project is **MVP complete** with the following features implemented:
 
 The system follows a microservices architecture with the following flow:
 
-1. **Producer** generates random comments and publishes them to Kafka `comments` topic
-2. **Consumer** consumes messages from `comments` topic and:
+1. **Producer** generates random comments and publishes them to Kafka `raw-comments` topic
+2. **Consumer** consumes messages from `raw-comments` topic and:
    - Calls **Sentiment Service** via gRPC for sentiment analysis
    - Uses **Redis** for caching sentiment results
    - Implements circuit breaker pattern for resilience
@@ -403,11 +403,11 @@ Each service supports various command-line flags:
 - `-maxMs`: Maximum interval between comments (default: 1000ms)
 - `-stopAfter`: Stop after N comments (default: 0 = infinite)
 - `-broker`: Kafka broker address (default: from KAFKA_URI env var or localhost:9092)
-- `-topic`: Kafka topic name (default: comments)
+- `-topic`: Kafka topic name (default: raw-comments)
 
 **Consumer:**
 - `-broker`: Kafka broker address (default: from KAFKA_URI env var or localhost:9092)
-- `-raw-topic`: Raw comments topic (default: comments)
+- `-raw-topic`: Raw comments topic (default: raw-comments)
 - `-processed-topic`: Processed comments topic (default: processed-comments)
 - `-grpc-endpoint`: gRPC sentiment service endpoint (default: from GRPC_ENDPOINT env var or localhost:50051)
 - `-group-id`: Kafka consumer group ID (default: comment-processor)
