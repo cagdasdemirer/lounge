@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"fmt"
 	"hash/fnv"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/cagdasdemirer/lounge/internal/cache"
@@ -19,6 +21,17 @@ type SentimentService struct {
 	ttl    time.Duration
 	// Weights for sentiment distribution [unknown, positive, negative, neutral]
 	weights [4]float32
+	// Rate limiting
+	rateLimiter *RateLimiter
+}
+
+// RateLimiter implements token bucket algorithm for rate limiting
+type RateLimiter struct {
+	tokens     int64
+	capacity   int64
+	refillRate int64 // tokens per second
+	lastRefill time.Time
+	mutex      sync.Mutex
 }
 
 func NewSentimentService(logger *zap.Logger) *SentimentService {
@@ -28,6 +41,8 @@ func NewSentimentService(logger *zap.Logger) *SentimentService {
 		ttl:    24 * time.Hour, // Default 24 hours
 		// Default weights: [unknown=0.05, positive=0.4, negative=0.4, neutral=0.15]
 		weights: [4]float32{0.05, 0.4, 0.4, 0.15},
+		// Default rate limit: 100 requests per second
+		rateLimiter: NewRateLimiter(100, 100),
 	}
 }
 
@@ -38,6 +53,8 @@ func NewSentimentServiceWithCache(logger *zap.Logger, cache cache.SentimentCache
 		ttl:    ttl,
 		// Default weights: [unknown=0.05, positive=0.4, negative=0.4, neutral=0.15]
 		weights: [4]float32{0.05, 0.4, 0.4, 0.15},
+		// Default rate limit: 100 requests per second
+		rateLimiter: NewRateLimiter(100, 100),
 	}
 }
 
@@ -52,12 +69,87 @@ func NewSentimentServiceWithWeights(logger *zap.Logger, unknown, positive, negat
 			negative / total,
 			neutral / total,
 		},
+		// Default rate limit: 100 requests per second
+		rateLimiter: NewRateLimiter(100, 100),
 	}
+}
+
+// NewSentimentServiceWithRateLimit creates a sentiment service with custom rate limit
+func NewSentimentServiceWithRateLimit(logger *zap.Logger, rateLimit int64) *SentimentService {
+	return &SentimentService{
+		logger: logger,
+		cache:  nil,            // No cache by default
+		ttl:    24 * time.Hour, // Default 24 hours
+		// Default weights: [unknown=0.05, positive=0.4, negative=0.4, neutral=0.15]
+		weights: [4]float32{0.05, 0.4, 0.4, 0.15},
+		// Custom rate limit
+		rateLimiter: NewRateLimiter(rateLimit, rateLimit),
+	}
+}
+
+// NewSentimentServiceWithCacheAndRateLimit creates a sentiment service with cache and custom rate limit
+func NewSentimentServiceWithCacheAndRateLimit(logger *zap.Logger, cache cache.SentimentCache, ttl time.Duration, rateLimit int64) *SentimentService {
+	return &SentimentService{
+		logger: logger,
+		cache:  cache,
+		ttl:    ttl,
+		// Default weights: [unknown=0.05, positive=0.4, negative=0.4, neutral=0.15]
+		weights: [4]float32{0.05, 0.4, 0.4, 0.15},
+		// Custom rate limit
+		rateLimiter: NewRateLimiter(rateLimit, rateLimit),
+	}
+}
+
+// NewRateLimiter creates a new rate limiter with token bucket algorithm
+func NewRateLimiter(rate, capacity int64) *RateLimiter {
+	return &RateLimiter{
+		tokens:     capacity,
+		capacity:   capacity,
+		refillRate: rate,
+		lastRefill: time.Now(),
+	}
+}
+
+// Allow checks if a request is allowed and consumes a token if available
+func (rl *RateLimiter) Allow() bool {
+	rl.mutex.Lock()
+	defer rl.mutex.Unlock()
+
+	now := time.Now()
+	// Calculate tokens to add based on time elapsed
+	elapsed := now.Sub(rl.lastRefill)
+	tokensToAdd := int64(elapsed.Seconds()) * rl.refillRate
+
+	if tokensToAdd > 0 {
+		rl.tokens = rl.tokens + tokensToAdd
+		if rl.tokens > rl.capacity {
+			rl.tokens = rl.capacity
+		}
+		rl.lastRefill = now
+	}
+
+	// Check if we have tokens available
+	if rl.tokens > 0 {
+		rl.tokens--
+		return true
+	}
+	return false
 }
 
 func (s *SentimentService) AnalyzeSentiment(ctx context.Context, req *sentiment.AnalyzeRequest) (*sentiment.AnalyzeResponse, error) {
 	// Increment total requests counter
 	metrics.GetMetrics().TotalSentimentRequests.Inc()
+
+	// Check rate limit
+	if !s.rateLimiter.Allow() {
+		// Rate limit exceeded, drop the request
+		metrics.GetMetrics().TotalSentimentRateLimited.Inc()
+		s.logger.Warn("Rate limit exceeded, dropping request",
+			zap.String("text", req.GetText()))
+
+		// Return error to indicate rate limit exceeded
+		return nil, fmt.Errorf("rate limit exceeded: 100 requests per second")
+	}
 
 	text := req.GetText()
 

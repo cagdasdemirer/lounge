@@ -83,13 +83,19 @@ func main() {
 	// Create gRPC server
 	grpcServer := grpc.NewServer()
 
+	// Get rate limit from environment
+	rateLimit, err := internal.GetSentimentRateLimit()
+	if err != nil {
+		logger.Fatal("Failed to get sentiment rate limit", zap.Error(err))
+	}
+
 	// Create and register sentiment service
 	var sentimentService *services.SentimentService
 	if redisCache != nil {
 		ttl := time.Duration(ttlHours) * time.Hour
-		sentimentService = services.NewSentimentServiceWithCache(logger, redisCache, ttl)
+		sentimentService = services.NewSentimentServiceWithCacheAndRateLimit(logger, redisCache, ttl, rateLimit)
 	} else {
-		sentimentService = services.NewSentimentService(logger)
+		sentimentService = services.NewSentimentServiceWithRateLimit(logger, rateLimit)
 	}
 	sentiment.RegisterSentimentServiceServer(grpcServer, sentimentService)
 

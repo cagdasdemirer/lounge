@@ -21,9 +21,10 @@ type Metrics struct {
 	TotalDBWrittenComments prometheus.Counter
 
 	// Sentiment service metrics
-	TotalSentimentRequests  prometheus.Counter
-	TotalSentimentCacheHits prometheus.Counter
-	TotalSentimentCacheMiss prometheus.Counter
+	TotalSentimentRequests    prometheus.Counter
+	TotalSentimentCacheHits   prometheus.Counter
+	TotalSentimentCacheMiss   prometheus.Counter
+	TotalSentimentRateLimited prometheus.Counter
 
 	// Circuit breaker metrics
 	CircuitBreakerOpenTotal  prometheus.Counter
@@ -96,6 +97,10 @@ func NewMetrics() *Metrics {
 		TotalSentimentCacheMiss: promauto.NewCounter(prometheus.CounterOpts{
 			Name: "lounge_sentiment_cache_miss_total",
 			Help: "Total number of sentiment cache misses",
+		}),
+		TotalSentimentRateLimited: promauto.NewCounter(prometheus.CounterOpts{
+			Name: "lounge_sentiment_rate_limited_total",
+			Help: "Total number of sentiment requests dropped due to rate limiting",
 		}),
 
 		// Circuit breaker metrics

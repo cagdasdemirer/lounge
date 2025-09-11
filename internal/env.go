@@ -24,6 +24,7 @@ const (
 	RedisTTL      EnvKey = "REDIS_TTL_HOURS"
 	KafkaURI      EnvKey = "KAFKA_URI"
 	GRPCEndpoint  EnvKey = "GRPC_ENDPOINT"
+	SentimentRate EnvKey = "SENTIMENT_RATE_LIMIT"
 )
 
 func GetMongoURI() (string, error) {
@@ -106,6 +107,20 @@ func GetGRPCEndpoint() (string, error) {
 
 	// Default gRPC endpoint
 	return "localhost:50051", nil
+}
+
+// GetSentimentRateLimit returns sentiment analysis rate limit from environment variables
+func GetSentimentRateLimit() (int64, error) {
+	if rateStr := os.Getenv(string(SentimentRate)); rateStr != "" {
+		rate, err := strconv.ParseInt(rateStr, 10, 64)
+		if err != nil {
+			return 0, fmt.Errorf("invalid SENTIMENT_RATE_LIMIT value: %w", err)
+		}
+		return rate, nil
+	}
+
+	// Default rate limit: 100 requests per second
+	return 100, nil
 }
 
 // LoadEnv loads environment variables from .env file (default: .env)
