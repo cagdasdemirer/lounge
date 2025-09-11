@@ -667,6 +667,53 @@ Failed messages are sent to a dead letter queue with:
 - **Interactive API Explorer** - Enhanced Swagger UI with testing
 - **Development Tools** - CLI tools for common operations
 
+## 📊 Operations Analysis
+
+The following table shows all operations across the microservices, their execution patterns, and batch configurations:
+
+| **Service** | **Operation** | **Type** | **Execution** | **Batch Size** | **Batch Time** | **Concurrency** | **Notes** |
+|-------------|---------------|----------|---------------|----------------|----------------|-----------------|-----------|
+| **Producer** | Kafka Publishing | Async | Real-time | 1 | N/A | Unlimited | Non-blocking goroutines |
+| **Producer** | Comment Generation | Sync | Real-time | N/A | N/A | Single | Configurable intervals (100-1000ms) |
+| **Consumer** | Kafka Consuming | Async | Real-time | N/A | N/A | 100 concurrent | Semaphore-limited goroutines |
+| **Consumer** | gRPC Sentiment Analysis | Sync | Real-time | N/A | N/A | 100 concurrent | 3 retries with exponential backoff |
+| **Consumer** | MongoDB Writing | Async | Batch | 200 | 5 seconds | Single | Periodic flush + size-based flush |
+| **Consumer** | Kafka Publishing (Processed) | Async | Real-time | 100 | 10ms | Single | Batch configuration for performance |
+| **Consumer** | Dead Letter Queue | Sync | Real-time | 1 |  N/A | Single | Reliable delivery for failed messages |
+| **Sentiment** | gRPC Processing | Sync | Real-time | N/A | N/A | Unlimited | Rate limited (100 req/sec) |
+| **Sentiment** | Redis Caching | Sync | Real-time | N/A | N/A | Unlimited | 24-hour TTL, 50-90% hit rate |
+| **REST API** | HTTP Request Processing | Sync | Real-time | N/A | N/A | Unlimited | Rate limited (100 req/min per IP) |
+| **REST API** | MongoDB Reading | Sync | Real-time | N/A | N/A | Unlimited | Query with pagination and filtering |
+
+### Key Performance Characteristics
+
+#### **Async Operations**
+- **Producer Kafka Publishing**: Non-blocking goroutines for maximum throughput
+- **Consumer Message Processing**: 100 concurrent goroutines with semaphore control
+- **MongoDB Batch Writing**: Background processing with periodic and size-based flushing
+
+#### **Batch Processing**
+- **MongoDB Writes**: 200 documents per batch OR 5-second intervals (whichever comes first)
+- **Kafka Publishing**: 100 messages per batch with 10ms timeout for processed comments
+- **Dead Letter Queue**: Single message writes for reliability
+
+#### **Real-time Operations**
+- **Comment Generation**: Configurable intervals (100-1000ms default)
+- **gRPC Sentiment Analysis**: Immediate processing with retry logic
+- **HTTP API**: Synchronous request-response with rate limiting
+- **Redis Caching**: Immediate read/write operations
+
+#### **Concurrency Control**
+- **Consumer**: 100 concurrent message processors
+- **Producer**: Unlimited async publishing
+- **REST API**: Unlimited concurrent requests (rate limited)
+- **Sentiment Service**: Unlimited concurrent gRPC calls (rate limited)
+
+#### **Circuit Breaker Integration**
+- **Consumer**: Pauses message consumption when circuit breaker is open
+- **gRPC Calls**: 5 failure threshold, 30-second timeout
+- **Fallback**: Unknown sentiment processing when circuit breaker is open
+
 ## 📁 Project Structure
 
 ```
