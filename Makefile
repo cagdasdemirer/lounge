@@ -11,7 +11,7 @@ PROTOC=protoc
 PROTO_DIR=proto
 PROTO_FILES=$(shell find $(PROTO_DIR) -name "*.proto")
 
-.PHONY: all build clean deps run run-sentiment run-producer run-consumer run-rest-api stop docker-build docker-up docker-down docker-logs docker-clean
+.PHONY: all build clean deps run run-sentiment run-producer run-consumer run-rest-api stop docker-build docker-up docker-down docker-logs docker-clean unit-test unit-test-coverage unit-test-verbose unit-test-race unit-test-short test-models test-repository test-cache test-env test-kafka test-services
 
 all: build
 
@@ -27,7 +27,54 @@ clean:
 	$(GOCLEAN)
 	rm -rf bin/
 
-# Note: Tests will be added later
+# Unit Tests
+unit-test:
+	@echo "Running all unit tests..."
+	@$(GOTEST) ./internal/... -v
+	@echo "Unit tests completed!"
+
+unit-test-coverage:
+	@echo "Running unit tests with coverage..."
+	@$(GOTEST) ./internal/... -v -coverprofile=coverage.out
+	@echo "Coverage report generated: coverage.out"
+	@echo "To view coverage: go tool cover -html=coverage.out"
+
+unit-test-verbose:
+	@echo "Running unit tests with verbose output..."
+	@$(GOTEST) ./internal/... -v -count=1
+
+unit-test-race:
+	@echo "Running unit tests with race detection..."
+	@$(GOTEST) ./internal/... -v -race
+
+unit-test-short:
+	@echo "Running unit tests (short mode)..."
+	@$(GOTEST) ./internal/... -v -short
+
+# Test specific packages
+test-models:
+	@echo "Running models tests..."
+	@$(GOTEST) ./internal/models/... -v
+
+test-repository:
+	@echo "Running repository tests..."
+	@$(GOTEST) ./internal/db/repository/... -v
+
+test-cache:
+	@echo "Running cache tests..."
+	@$(GOTEST) ./internal/cache/... -v
+
+test-env:
+	@echo "Running environment tests..."
+	@$(GOTEST) ./internal/env_test.go ./internal/env.go -v
+
+test-kafka:
+	@echo "Running kafka tests..."
+	@$(GOTEST) ./internal/kafka/... -v
+
+test-services:
+	@echo "Running services tests..."
+	@$(GOTEST) ./internal/services/... -v
 
 # Download dependencies
 deps:
@@ -265,6 +312,19 @@ help:
 	@echo "  make build           - Build all applications"
 	@echo "  make clean           - Clean build artifacts"
 	@echo "  make clean-all       - Clean everything including logs and temp files"
+	@echo ""
+	@echo "Test Commands:"
+	@echo "  make unit-test       - Run all unit tests"
+	@echo "  make unit-test-coverage - Run tests with coverage report"
+	@echo "  make unit-test-verbose - Run tests with verbose output"
+	@echo "  make unit-test-race  - Run tests with race detection"
+	@echo "  make unit-test-short - Run tests in short mode"
+	@echo "  make test-models     - Run models tests only"
+	@echo "  make test-repository - Run repository tests only"
+	@echo "  make test-cache      - Run cache tests only"
+	@echo "  make test-env        - Run environment tests only"
+	@echo "  make test-kafka      - Run kafka tests only"
+	@echo "  make test-services   - Run services tests only"
 	@echo ""
 	@echo "Run Commands (Local):"
 	@echo "  make run             - Build and run all services locally"

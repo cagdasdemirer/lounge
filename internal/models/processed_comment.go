@@ -52,7 +52,7 @@ func (pc *ProcessedComment) ToBSON() bson.D {
 		{Key: "comment_id", Value: pc.CommentID},                      // 2
 		{Key: "text", Value: pc.Text},                                 // 3
 		{Key: "sentiment", Value: mapSentimentToString(pc.Sentiment)}, // 4
-		{Key: "confidence", Value: pc.Confidence},                     // 5
+		{Key: "confidence", Value: float64(pc.Confidence)},            // 5
 		{Key: "channel_id", Value: int32(pc.ChannelID)},               // 6
 		{Key: "category_id", Value: int32(pc.CategoryID)},             // 7
 		{Key: "received_at", Value: pc.ReceivedAt},                    // 8
