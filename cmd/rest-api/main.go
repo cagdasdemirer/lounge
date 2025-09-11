@@ -170,6 +170,20 @@ func main() {
 	// API routes
 	api := router.Group("/api/v1")
 	{
+		// Handle OPTIONS requests for CORS
+		api.OPTIONS("/comments", func(c *gin.Context) {
+			c.Header("Access-Control-Allow-Origin", "*")
+			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+			c.Header("Access-Control-Allow-Headers", "*")
+			c.Status(http.StatusOK)
+		})
+		api.OPTIONS("/comments/:comment_id", func(c *gin.Context) {
+			c.Header("Access-Control-Allow-Origin", "*")
+			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+			c.Header("Access-Control-Allow-Headers", "*")
+			c.Status(http.StatusOK)
+		})
+
 		api.GET("/comments", getComments(commentRepo, logger))
 		api.GET("/comments/:comment_id", getCommentByID(commentRepo, logger))
 	}

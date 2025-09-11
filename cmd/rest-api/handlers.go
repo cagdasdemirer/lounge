@@ -254,8 +254,10 @@ func getComments(repo *repository.ProcessedCommentDB, logger *zap.Logger) gin.Ha
 			QueryTime:  queryTime,
 		}
 
-		// Add cache headers for performance
-		c.Header("Cache-Control", "public, max-age=60") // Cache for 1 minute
+		// Disable caching for real-time data
+		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
+		c.Header("Pragma", "no-cache")
+		c.Header("Expires", "0")
 		c.Header("X-Total-Count", strconv.FormatInt(totalCount, 10))
 		c.Header("X-Query-Time", strconv.FormatInt(queryTime, 10))
 
@@ -425,8 +427,10 @@ func getCommentByID(repo *repository.ProcessedCommentDB, logger *zap.Logger) gin
 			QueryTime: queryTime,
 		}
 
-		// Add cache headers for performance
-		c.Header("Cache-Control", "public, max-age=60")
+		// Disable caching for real-time data
+		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
+		c.Header("Pragma", "no-cache")
+		c.Header("Expires", "0")
 		c.Header("X-Query-Time", strconv.FormatInt(queryTime, 10))
 
 		logger.Info("Comment retrieved by ID successfully",
