@@ -66,3 +66,60 @@ type Comment struct {
 	Text       string   `json:"text" bson:"text"`
 	ReceivedAt string   `json:"receivedAt" bson:"received_at"`
 }
+
+// String returns the string representation of the channel
+func (c Channel) String() string {
+	if str, exists := ChannelMap[c]; exists {
+		return str
+	}
+	return ""
+}
+
+// String returns the string representation of the category
+func (c Category) String() string {
+	if str, exists := CategoryMap[c]; exists {
+		return str
+	}
+	return ""
+}
+
+// IsValid checks if the channel is valid
+func (c Channel) IsValid() bool {
+	_, exists := ChannelMap[c]
+	return exists
+}
+
+// IsValid checks if the category is valid
+func (c Category) IsValid() bool {
+	_, exists := CategoryMap[c]
+	return exists
+}
+
+// ChannelFromString converts a string to a Channel
+func ChannelFromString(s string) Channel {
+	for channel, str := range ChannelMap {
+		if str == s {
+			return channel
+		}
+	}
+	return Channel(0)
+}
+
+// CategoryFromString converts a string to a Category
+func CategoryFromString(s string) Category {
+	for category, str := range CategoryMap {
+		if str == s {
+			return category
+		}
+	}
+	return Category(0)
+}
+
+// IsValid validates the comment
+func (c Comment) IsValid() bool {
+	return c.CommentID != "" &&
+		c.Text != "" &&
+		c.ReceivedAt != "" &&
+		c.ChannelID.IsValid() &&
+		c.CategoryID.IsValid()
+}

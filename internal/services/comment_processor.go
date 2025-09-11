@@ -45,6 +45,10 @@ func (cb *CircuitBreaker) IsOpen() bool {
 	defer cb.mutex.RUnlock()
 
 	if cb.failures >= cb.threshold {
+		// For zero or negative timeout, circuit should close immediately
+		if cb.timeout <= 0 {
+			return false
+		}
 		return time.Since(cb.lastFailure) < cb.timeout
 	}
 	return false
