@@ -56,7 +56,7 @@ func main() {
 	}
 
 	broker := flag.String("broker", kafkaURI, "Kafka broker address")
-	topic := flag.String("topic", "comments", "Kafka topic name")
+	topic := flag.String("topic", "raw-comments", "Kafka topic name")
 	flag.Parse()
 
 	// Ensure topic exists

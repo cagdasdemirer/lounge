@@ -291,7 +291,7 @@ func TestPausableConsumer_Configuration(t *testing.T) {
 		{
 			name:    "Standard configuration",
 			broker:  "localhost:9092",
-			topic:   "comments",
+			topic:   "raw-comments",
 			groupID: "consumer-group",
 			expected: struct {
 				broker  string
@@ -299,7 +299,7 @@ func TestPausableConsumer_Configuration(t *testing.T) {
 				groupID string
 			}{
 				broker:  "localhost:9092",
-				topic:   "comments",
+				topic:   "raw-comments",
 				groupID: "consumer-group",
 			},
 		},
