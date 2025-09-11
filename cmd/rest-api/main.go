@@ -32,9 +32,11 @@ import (
 	"github.com/cagdasdemirer/lounge/internal"
 	"github.com/cagdasdemirer/lounge/internal/db"
 	"github.com/cagdasdemirer/lounge/internal/db/repository"
+	"github.com/cagdasdemirer/lounge/internal/metrics"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 	"github.com/ulule/limiter/v3"
@@ -52,6 +54,7 @@ func main() {
 	}
 
 	port := flag.String("port", "8080", "Server port")
+	metricsPort := flag.String("metrics-port", "8084", "Prometheus metrics server port")
 	flag.Parse()
 
 	// Setup logger
@@ -67,6 +70,18 @@ func main() {
 	defer logger.Sync()
 
 	logger.Info("Starting REST API server", zap.String("port", *port))
+
+	// Initialize metrics
+	metrics.InitMetrics()
+
+	// Start Prometheus metrics server
+	go func() {
+		http.Handle("/metrics", promhttp.Handler())
+		logger.Info("Starting Prometheus metrics server", zap.String("port", *metricsPort))
+		if err := http.ListenAndServe(":"+*metricsPort, nil); err != nil {
+			logger.Error("Failed to start metrics server", zap.Error(err))
+		}
+	}()
 
 	// Create MongoDB client
 	mongoClient, err := db.NewMongoDB(logger)

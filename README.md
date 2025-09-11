@@ -19,10 +19,16 @@ make docker-status
 
 # View logs
 make docker-logs
-
-# Access the API
-curl http://localhost:8080/health
 ```
+
+REST API: http://localhost:8080<br>
+Swagger UI: http://localhost:8080/swagger/index.html<br>
+MongoDB: http://localhost:27017<br>
+Redis: http://localhost:6379<br>
+Kafka: http://localhost:9092<br>
+Grafana: http://localhost:3000 (admin/admin)<br>
+Prometheus: http://localhost:9090<br>
+Loki: http://localhost:3100<br>
 
 **That's it!** All services will start automatically with proper health checks and dependencies.
 
@@ -34,7 +40,7 @@ The project is **MVP complete** with the following features implemented:
 - ✅ **Docker Compose** with health checks and proper dependencies
 - ✅ **Circuit Breaker** pattern for resilience
 - ✅ **Redis Caching** for sentiment analysis performance
-- ✅ **MongoDB** with proper indexing and initialization
+```- ✅ **MongoDB** with proper indexing and initialization
 - ✅ **Kafka** message processing with dead letter queue
 - ✅ **REST API** with Swagger documentation
 - ✅ **Environment Configuration** with sensible defaults
@@ -42,23 +48,6 @@ The project is **MVP complete** with the following features implemented:
 - ✅ **Structured Logging** with Zap
 - ✅ **Health Checks** for all services
 
-### Testing the System
-
-Once all services are running, you can test the system:
-
-```bash
-# Check health
-curl http://localhost:8080/health
-
-# Get processed comments
-curl http://localhost:8080/api/v1/comments
-
-# Get comments with filters
-curl "http://localhost:8080/api/v1/comments?sentiment=positive&page=1&per_page=10"
-
-# View Swagger documentation
-open http://localhost:8080/swagger/index.html
-```
 
 ## 🏗️ System Architecture
 
@@ -87,7 +76,7 @@ The system follows a microservices architecture with the following flow:
 
 ### Quick Start
 ```bash
-# Start all services
+# Start all services (including monitoring)
 make docker-up
 
 # Check status
@@ -106,11 +95,15 @@ make docker-down
 |---------|------|-------------|
 | **MongoDB** | 27017 | Database for processed comments |
 | **Redis** | 6379 | Cache for sentiment analysis results |
-| **Kafka** | 9092 | Message broker (Bitnami, single-node) |
-| **Sentiment** | 50051 | gRPC sentiment analysis service |
-| **Consumer** | - | Processes comments from Kafka |
-| **Producer** | - | Generates test comments |
-| **REST API** | 8080 | HTTP API for querying comments |
+| **Kafka** | 9092, 9093 | Message broker (Bitnami, single-node) |
+| **Sentiment** | 50051, 8083 | gRPC sentiment analysis service + metrics |
+| **Consumer** | 8082 | Processes comments from Kafka + metrics |
+| **Producer** | 8081 | Generates test comments + metrics |
+| **REST API** | 8080, 8084 | HTTP API for querying comments + metrics |
+| **Prometheus** | 9090 | Metrics collection and storage |
+| **Grafana** | 3000 | Monitoring dashboards and visualization |
+| **Loki** | 3100 | Log aggregation and storage |
+| **Promtail** | - | Log collection agent |
 
 ### Docker Commands
 
@@ -118,7 +111,7 @@ make docker-down
 # Build all images
 make docker-build
 
-# Start all services
+# Start all services (including monitoring)
 make docker-up
 
 # Stop all services
@@ -141,6 +134,12 @@ make docker-rebuild
 
 # Clean up everything
 make docker-clean
+
+# Monitoring-specific commands
+make monitoring-up    # Start only monitoring stack
+make monitoring-down  # Stop only monitoring stack
+make monitoring-logs  # View monitoring logs
+make grafana         # Open Grafana in browser
 ```
 
 ## 📋 Services Overview
@@ -250,20 +249,6 @@ make run-consumer
 
 # Start REST API
 make run-rest-api
-```
-
-### Testing
-
-```bash
-# Run specific package tests (when tests are added)
-go test ./internal/services/...
-```
-
-### Code Generation
-
-```bash
-# Note: Proto files and Swagger docs are committed to the repository
-# No need to generate them locally
 ```
 
 ## 📊 API Documentation
@@ -382,6 +367,78 @@ Each service supports various command-line flags:
 - **Compression:** Gzip compression for all responses
 - **Connection Pooling:** Optimized MongoDB connections
 
+## 📊 Monitoring & Observability
+
+The system includes a complete monitoring stack with Prometheus, Grafana, and Loki for comprehensive observability.
+
+### Quick Start Monitoring
+
+```bash
+# Start monitoring stack
+make monitoring-up
+
+# Open Grafana
+make grafana
+
+# View monitoring logs
+make monitoring-logs
+```
+
+### Monitoring Components
+
+| Component | Port | Purpose |
+|-----------|------|---------|
+| **Prometheus** | 9090 | Metrics collection and storage |
+| **Grafana** | 3000 | Dashboards and visualization |
+| **Loki** | 3100 | Log aggregation and storage |
+| **Promtail** | - | Log collection agent |
+
+### Available Metrics
+
+**Producer Metrics:**
+- `lounge_producer_comments_generated_total` - Total comments generated
+
+**Consumer Metrics:**
+- `lounge_consumer_comments_received_total` - Comments received from Kafka
+- `lounge_consumer_comments_processed_total` - Comments processed successfully
+- `lounge_consumer_comments_positive_total` - Positive sentiment comments
+- `lounge_consumer_comments_negative_total` - Negative sentiment comments
+- `lounge_consumer_comments_neutral_total` - Neutral sentiment comments
+- `lounge_consumer_comments_unknown_total` - Unknown sentiment comments
+- `lounge_consumer_db_written_total` - Comments written to database
+- `lounge_consumer_dead_letter_queue_total` - Messages sent to dead letter queue
+
+**Sentiment Service Metrics:**
+- `lounge_sentiment_requests_total` - Total sentiment analysis requests
+- `lounge_sentiment_cache_hits_total` - Cache hits
+- `lounge_sentiment_cache_miss_total` - Cache misses
+
+**Performance Metrics:**
+- `lounge_comment_processing_duration_seconds` - Comment processing time
+- `lounge_sentiment_analysis_duration_seconds` - Sentiment analysis time
+- `lounge_mongodb_write_duration_seconds` - MongoDB write time
+
+**Error Metrics:**
+- `lounge_grpc_errors_total` - gRPC communication errors
+- `lounge_kafka_publish_errors_total` - Kafka publishing errors
+- `lounge_mongodb_write_errors_total` - MongoDB write errors
+- `lounge_processing_errors_total` - General processing errors
+
+### Default Credentials
+
+- **Grafana**: `admin` / `admin`
+- **Prometheus**: No authentication required
+- **Loki**: No authentication required
+
+### Grafana Dashboards
+
+Pre-configured dashboards are available for:
+- System overview and health
+- Comment processing metrics
+- Sentiment analysis performance
+- Error rates and circuit breaker status
+- Service logs with filtering
+
 ## 🔍 Monitoring and Logging
 
 All services use structured logging with Zap logger:
@@ -473,50 +530,6 @@ lounge/
 └── README.md            # This file
 ```
 
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Run `go test ./...` to ensure all tests pass
-6. Submit a pull request
-
-## 📄 License
-
-MIT License - see LICENSE file for details.
-
-## 🆘 Troubleshooting
-
-### Common Issues
-
-**MongoDB Connection Failed:**
-- Check MongoDB is running
-- Verify connection string in `.env`
-- Ensure network connectivity
-
-**Kafka Connection Failed:**
-- Check Kafka is running
-- Verify broker address
-- Check topic creation
-
-**gRPC Connection Failed:**
-- Ensure sentiment service is running
-- Check port availability
-- Verify network connectivity
-
-**Rate Limit Exceeded:**
-- Wait for rate limit reset
-- Implement client-side backoff
-- Consider increasing rate limits
-
-### Debug Mode
-
-Enable debug logging by setting:
-```bash
-export GIN_MODE=debug
-```
-
 ### Service Dependencies
 
 Start services in this order:
@@ -529,30 +542,6 @@ Start services in this order:
 7. REST API
 
 Or use `make run` to start all services automatically.
-
-## 🔴 Redis Setup
-
-Redis is used to cache sentiment analysis results for improved performance.
-
-### Installation
-
-**Using Docker (Recommended):**
-```bash
-docker run -d --name redis -p 6379:6379 redis:alpine
-```
-
-**Using Homebrew (macOS):**
-```bash
-brew install redis
-brew services start redis
-```
-
-**Using apt (Ubuntu/Debian):**
-```bash
-sudo apt update
-sudo apt install redis-server
-sudo systemctl start redis-server
-```
 
 ### Configuration
 
@@ -580,31 +569,6 @@ Redis configuration is handled through environment variables with sensible defau
 - **Expected Hit Rate**: 50-90% for repeated text patterns
 - **Memory Usage**: Minimal (only unique text hashes are cached)
 
-### Testing Redis
-
-Test Redis connection:
-```bash
-redis-cli ping
-# Should return: PONG
-```
-
-View cached keys:
-```bash
-redis-cli keys "sentiment:*"
-```
-
-### Redis Troubleshooting
-
-**Redis Connection Failed:**
-If Redis is not available, the service will log a warning and continue without caching:
-```
-Redis connection failed, running without cache
-```
-
-**Cache Performance Issues:**
-- Check Redis memory usage: `redis-cli info memory`
-- Monitor cache hit rate in logs
-- Adjust TTL based on your use case
 
 ## 🐳 Docker Deployment
 
@@ -628,7 +592,7 @@ docker/
 ### Quick Start with Docker
 
 ```bash
-# Start all services
+# Start all services (including monitoring)
 make docker-up
 
 # Check status
@@ -649,11 +613,15 @@ The Docker setup includes:
 |---------|------|-------------|
 | **MongoDB** | 27017 | Database for processed comments |
 | **Redis** | 6379 | Cache for sentiment analysis results |
-| **Kafka** | 9092 | Message broker for comment processing (Bitnami) |
-| **Sentiment** | 50051 | gRPC sentiment analysis service |
-| **Consumer** | - | Processes comments from Kafka |
-| **Producer** | - | Generates test comments |
-| **REST API** | 8080 | HTTP API for querying comments |
+| **Kafka** | 9092, 9093 | Message broker for comment processing (Bitnami) |
+| **Sentiment** | 50051, 8083 | gRPC sentiment analysis service + metrics |
+| **Consumer** | 8082 | Processes comments from Kafka + metrics |
+| **Producer** | 8081 | Generates test comments + metrics |
+| **REST API** | 8080, 8084 | HTTP API for querying comments + metrics |
+| **Prometheus** | 9090 | Metrics collection and storage |
+| **Grafana** | 3000 | Monitoring dashboards and visualization |
+| **Loki** | 3100 | Log aggregation and storage |
+| **Promtail** | - | Log collection agent |
 
 **Note:** Uses Bitnami Kafka (single-node, no Zookeeper required)
 
@@ -663,7 +631,7 @@ The Docker setup includes:
 # Build all images
 make docker-build
 
-# Start all services
+# Start all services (including monitoring)
 make docker-up
 
 # Stop all services
@@ -686,6 +654,12 @@ make docker-rebuild
 
 # Clean up everything
 make docker-clean
+
+# Monitoring-specific commands
+make monitoring-up    # Start only monitoring stack
+make monitoring-down  # Stop only monitoring stack
+make monitoring-logs  # View monitoring logs
+make grafana         # Open Grafana in browser
 ```
 
 ### Docker Configuration
@@ -730,6 +704,9 @@ Docker volumes are used for data persistence:
 - `mongodb_data` - MongoDB data
 - `redis_data` - Redis data
 - `kafka_data` - Kafka data (Bitnami)
+- `prometheus_data` - Prometheus metrics storage
+- `grafana_data` - Grafana dashboards and configuration
+- `loki_data` - Loki log storage
 
 ### MongoDB Initialization
 

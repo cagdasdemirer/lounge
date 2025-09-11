@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cagdasdemirer/lounge/internal/cache"
+	"github.com/cagdasdemirer/lounge/internal/metrics"
 	"github.com/cagdasdemirer/lounge/proto/sentiment"
 	"go.uber.org/zap"
 )
@@ -55,6 +56,9 @@ func NewSentimentServiceWithWeights(logger *zap.Logger, unknown, positive, negat
 }
 
 func (s *SentimentService) AnalyzeSentiment(ctx context.Context, req *sentiment.AnalyzeRequest) (*sentiment.AnalyzeResponse, error) {
+	// Increment total requests counter
+	metrics.GetMetrics().TotalSentimentRequests.Inc()
+
 	text := req.GetText()
 
 	// Hash the input text for deterministic results
@@ -66,13 +70,17 @@ func (s *SentimentService) AnalyzeSentiment(ctx context.Context, req *sentiment.
 			s.logger.Warn("Cache lookup failed, proceeding with analysis",
 				zap.Uint32("hash", hash),
 				zap.Error(err))
+			metrics.GetMetrics().TotalSentimentCacheMiss.Inc()
 		} else if cached != nil {
 			s.logger.Info("Cache hit for sentiment analysis",
 				zap.String("text", text),
 				zap.String("sentiment", cached.Sentiment.String()),
 				zap.Float32("confidence", cached.Confidence),
 				zap.Uint32("hash", hash))
+			metrics.GetMetrics().TotalSentimentCacheHits.Inc()
 			return cached, nil
+		} else {
+			metrics.GetMetrics().TotalSentimentCacheMiss.Inc()
 		}
 	}
 

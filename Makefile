@@ -188,6 +188,9 @@ docker-up:
 	@echo "  - MongoDB: localhost:27017"
 	@echo "  - Redis: localhost:6379"
 	@echo "  - Kafka: localhost:9092"
+	@echo "  - Grafana: http://localhost:3000 (admin/admin)"
+	@echo "  - Prometheus: http://localhost:9090"
+	@echo "  - Loki: http://localhost:3100"
 
 docker-down:
 	@echo "Stopping all Docker services..."
@@ -223,6 +226,31 @@ docker-rebuild:
 	@echo "Rebuilding and starting all services..."
 	cd docker && docker-compose up -d --build
 	@echo "All services rebuilt and started."
+
+# Monitoring Commands
+monitoring-up:
+	@echo "Starting monitoring stack..."
+	cd docker && docker-compose up -d prometheus loki promtail grafana
+	@echo "Monitoring stack started!"
+	@echo "Grafana: http://localhost:3000 (admin/admin)"
+	@echo "Prometheus: http://localhost:9090"
+	@echo "Loki: http://localhost:3100"
+
+monitoring-down:
+	@echo "Stopping monitoring stack..."
+	cd docker && docker-compose stop prometheus loki promtail grafana
+	@echo "Monitoring stack stopped."
+
+monitoring-logs:
+	@echo "Showing monitoring logs..."
+	cd docker && docker-compose logs -f prometheus loki promtail grafana
+
+grafana:
+	@echo "Opening Grafana in browser..."
+	@echo "URL: http://localhost:3000"
+	@echo "Username: admin"
+	@echo "Password: admin"
+	@open http://localhost:3000 2>/dev/null || echo "Please open http://localhost:3000 in your browser"
 
 # Help
 help:
@@ -260,6 +288,12 @@ help:
 	@echo "  make docker-restart  - Restart all services"
 	@echo "  make docker-rebuild  - Rebuild and start all services"
 	@echo "  make docker-clean    - Clean Docker resources and volumes"
+	@echo ""
+	@echo "Monitoring Commands:"
+	@echo "  make monitoring-up   - Start monitoring stack (Prometheus, Loki, Grafana)"
+	@echo "  make monitoring-down - Stop monitoring stack"
+	@echo "  make monitoring-logs - Show monitoring logs"
+	@echo "  make grafana         - Open Grafana in browser"
 	@echo ""
 	@echo "Management Commands:"
 	@echo "  make stop            - Stop all local services gracefully"

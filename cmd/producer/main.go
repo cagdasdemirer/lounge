@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/cagdasdemirer/lounge/internal"
 	"github.com/cagdasdemirer/lounge/internal/kafka"
+	"github.com/cagdasdemirer/lounge/internal/metrics"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -33,6 +36,13 @@ func main() {
 	defer logger.Sync()
 
 	logger.Info("Producer started")
+
+	// Initialize metrics
+	metrics.InitMetrics()
+	m := metrics.GetMetrics()
+
+	// Start Prometheus metrics server
+	metricsPort := flag.String("metrics-port", "8081", "Prometheus metrics server port")
 	minWords := flag.Int("minWords", 2, "Minimum number of words in the comment")
 	maxWords := flag.Int("maxWords", 20, "Maximum number of words in the comment")
 	minMs := flag.Int("minMs", 100, "Minimum number of milliseconds between comments")
@@ -55,6 +65,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Start Prometheus metrics server
+	go func() {
+		http.Handle("/metrics", promhttp.Handler())
+		logger.Info("Starting Prometheus metrics server", zap.String("port", *metricsPort))
+		if err := http.ListenAndServe(":"+*metricsPort, nil); err != nil {
+			logger.Error("Failed to start metrics server", zap.Error(err))
+		}
+	}()
+
 	// Setup graceful shutdown
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
@@ -75,12 +94,16 @@ func main() {
 				logger.Info("Generated comment", zap.Any("comment", c))
 				commentCount++
 
+				// Increment metrics
+				m.TotalGeneratedComments.Inc()
+
 				// Publish to Kafka (non-blocking)
 				go func() {
 					errChan := kafka.PublishMessageAsync(*broker, *topic, c, logger)
 					if err := <-errChan; err != nil {
 						logger.Error("Failed to publish message", zap.Error(err))
 						publishErrors++
+						m.KafkaPublishErrorsTotal.Inc()
 					} else {
 						publishCount++
 					}

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -12,8 +13,10 @@ import (
 
 	"github.com/cagdasdemirer/lounge/internal"
 	"github.com/cagdasdemirer/lounge/internal/cache"
+	"github.com/cagdasdemirer/lounge/internal/metrics"
 	"github.com/cagdasdemirer/lounge/internal/services"
 	"github.com/cagdasdemirer/lounge/proto/sentiment"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"google.golang.org/grpc"
@@ -27,6 +30,7 @@ func main() {
 	}
 
 	port := flag.String("port", "50051", "gRPC server port")
+	metricsPort := flag.String("metrics-port", "8083", "Prometheus metrics server port")
 	flag.Parse()
 
 	config := zap.NewProductionConfig()
@@ -41,6 +45,18 @@ func main() {
 	defer logger.Sync()
 
 	logger.Info("Starting sentiment analysis gRPC server", zap.String("port", *port))
+
+	// Initialize metrics
+	metrics.InitMetrics()
+
+	// Start Prometheus metrics server
+	go func() {
+		http.Handle("/metrics", promhttp.Handler())
+		logger.Info("Starting Prometheus metrics server", zap.String("port", *metricsPort))
+		if err := http.ListenAndServe(":"+*metricsPort, nil); err != nil {
+			logger.Error("Failed to start metrics server", zap.Error(err))
+		}
+	}()
 
 	// Get Redis configuration
 	redisHost, redisPort, redisPassword, redisDB, ttlHours, err := internal.GetRedisConfig()

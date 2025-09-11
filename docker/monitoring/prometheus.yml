@@ -1,0 +1,36 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  # - "first_rules.yml"
+  # - "second_rules.yml"
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'lounge-producer'
+    static_configs:
+      - targets: ['producer:8081']
+    scrape_interval: 5s
+    metrics_path: /metrics
+
+  - job_name: 'lounge-consumer'
+    static_configs:
+      - targets: ['consumer:8082']
+    scrape_interval: 5s
+    metrics_path: /metrics
+
+  - job_name: 'lounge-sentiment'
+    static_configs:
+      - targets: ['sentiment:8083']
+    scrape_interval: 5s
+    metrics_path: /metrics
+
+  - job_name: 'lounge-rest-api'
+    static_configs:
+      - targets: ['rest-api:8084']
+    scrape_interval: 5s
+    metrics_path: /metrics

@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,7 +14,9 @@ import (
 	"github.com/cagdasdemirer/lounge/internal/db"
 	"github.com/cagdasdemirer/lounge/internal/db/repository"
 	"github.com/cagdasdemirer/lounge/internal/kafka"
+	"github.com/cagdasdemirer/lounge/internal/metrics"
 	"github.com/cagdasdemirer/lounge/internal/services"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"google.golang.org/grpc"
@@ -45,6 +48,7 @@ func main() {
 	}
 	grpcEndpoint := flag.String("grpc-endpoint", grpcEndpointStr, "gRPC sentiment analysis endpoint")
 	groupID := flag.String("group-id", "comment-processor", "Kafka consumer group ID")
+	metricsPort := flag.String("metrics-port", "8082", "Prometheus metrics server port")
 	flag.Parse()
 
 	config := zap.NewProductionConfig()
@@ -64,6 +68,18 @@ func main() {
 		zap.String("processed_topic", *processedTopic),
 		zap.String("grpc_endpoint", *grpcEndpoint),
 		zap.String("group_id", *groupID))
+
+	// Initialize metrics
+	metrics.InitMetrics()
+
+	// Start Prometheus metrics server
+	go func() {
+		http.Handle("/metrics", promhttp.Handler())
+		logger.Info("Starting Prometheus metrics server", zap.String("port", *metricsPort))
+		if err := http.ListenAndServe(":"+*metricsPort, nil); err != nil {
+			logger.Error("Failed to start metrics server", zap.Error(err))
+		}
+	}()
 
 	if err := kafka.EnsureTopic(*broker, *rawTopic, 3, 1, 604800000, "gzip", logger); err != nil {
 		logger.Fatal("Failed to ensure raw topic", zap.Error(err))
