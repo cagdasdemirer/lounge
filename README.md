@@ -19,10 +19,16 @@ make docker-status
 
 # View logs
 make docker-logs
-
-# Access the API
-curl http://localhost:8080/health
 ```
+
+REST API: http://localhost:8080<br>
+Swagger UI: http://localhost:8080/swagger/index.html<br>
+MongoDB: http://localhost:27017<br>
+Redis: http://localhost:6379<br>
+Kafka: http://localhost:9092<br>
+Grafana: http://localhost:3000 (admin/admin)<br>
+Prometheus: http://localhost:9090<br>
+Loki: http://localhost:3100<br>
 
 **That's it!** All services will start automatically with proper health checks and dependencies.
 
@@ -34,7 +40,7 @@ The project is **MVP complete** with the following features implemented:
 - ✅ **Docker Compose** with health checks and proper dependencies
 - ✅ **Circuit Breaker** pattern for resilience
 - ✅ **Redis Caching** for sentiment analysis performance
-- ✅ **MongoDB** with proper indexing and initialization
+```- ✅ **MongoDB** with proper indexing and initialization
 - ✅ **Kafka** message processing with dead letter queue
 - ✅ **REST API** with Swagger documentation
 - ✅ **Environment Configuration** with sensible defaults
@@ -42,23 +48,6 @@ The project is **MVP complete** with the following features implemented:
 - ✅ **Structured Logging** with Zap
 - ✅ **Health Checks** for all services
 
-### Testing the System
-
-Once all services are running, you can test the system:
-
-```bash
-# Check health
-curl http://localhost:8080/health
-
-# Get processed comments
-curl http://localhost:8080/api/v1/comments
-
-# Get comments with filters
-curl "http://localhost:8080/api/v1/comments?sentiment=positive&page=1&per_page=10"
-
-# View Swagger documentation
-open http://localhost:8080/swagger/index.html
-```
 
 ## 🏗️ System Architecture
 
