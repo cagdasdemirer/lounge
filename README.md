@@ -76,7 +76,7 @@ The system follows a microservices architecture with the following flow:
 
 ### Quick Start
 ```bash
-# Start all services
+# Start all services (including monitoring)
 make docker-up
 
 # Check status
@@ -95,11 +95,15 @@ make docker-down
 |---------|------|-------------|
 | **MongoDB** | 27017 | Database for processed comments |
 | **Redis** | 6379 | Cache for sentiment analysis results |
-| **Kafka** | 9092 | Message broker (Bitnami, single-node) |
-| **Sentiment** | 50051 | gRPC sentiment analysis service |
-| **Consumer** | - | Processes comments from Kafka |
-| **Producer** | - | Generates test comments |
-| **REST API** | 8080 | HTTP API for querying comments |
+| **Kafka** | 9092, 9093 | Message broker (Bitnami, single-node) |
+| **Sentiment** | 50051, 8083 | gRPC sentiment analysis service + metrics |
+| **Consumer** | 8082 | Processes comments from Kafka + metrics |
+| **Producer** | 8081 | Generates test comments + metrics |
+| **REST API** | 8080, 8084 | HTTP API for querying comments + metrics |
+| **Prometheus** | 9090 | Metrics collection and storage |
+| **Grafana** | 3000 | Monitoring dashboards and visualization |
+| **Loki** | 3100 | Log aggregation and storage |
+| **Promtail** | - | Log collection agent |
 
 ### Docker Commands
 
@@ -107,7 +111,7 @@ make docker-down
 # Build all images
 make docker-build
 
-# Start all services
+# Start all services (including monitoring)
 make docker-up
 
 # Stop all services
@@ -130,6 +134,12 @@ make docker-rebuild
 
 # Clean up everything
 make docker-clean
+
+# Monitoring-specific commands
+make monitoring-up    # Start only monitoring stack
+make monitoring-down  # Stop only monitoring stack
+make monitoring-logs  # View monitoring logs
+make grafana         # Open Grafana in browser
 ```
 
 ## 📋 Services Overview
@@ -357,6 +367,78 @@ Each service supports various command-line flags:
 - **Compression:** Gzip compression for all responses
 - **Connection Pooling:** Optimized MongoDB connections
 
+## 📊 Monitoring & Observability
+
+The system includes a complete monitoring stack with Prometheus, Grafana, and Loki for comprehensive observability.
+
+### Quick Start Monitoring
+
+```bash
+# Start monitoring stack
+make monitoring-up
+
+# Open Grafana
+make grafana
+
+# View monitoring logs
+make monitoring-logs
+```
+
+### Monitoring Components
+
+| Component | Port | Purpose |
+|-----------|------|---------|
+| **Prometheus** | 9090 | Metrics collection and storage |
+| **Grafana** | 3000 | Dashboards and visualization |
+| **Loki** | 3100 | Log aggregation and storage |
+| **Promtail** | - | Log collection agent |
+
+### Available Metrics
+
+**Producer Metrics:**
+- `lounge_producer_comments_generated_total` - Total comments generated
+
+**Consumer Metrics:**
+- `lounge_consumer_comments_received_total` - Comments received from Kafka
+- `lounge_consumer_comments_processed_total` - Comments processed successfully
+- `lounge_consumer_comments_positive_total` - Positive sentiment comments
+- `lounge_consumer_comments_negative_total` - Negative sentiment comments
+- `lounge_consumer_comments_neutral_total` - Neutral sentiment comments
+- `lounge_consumer_comments_unknown_total` - Unknown sentiment comments
+- `lounge_consumer_db_written_total` - Comments written to database
+- `lounge_consumer_dead_letter_queue_total` - Messages sent to dead letter queue
+
+**Sentiment Service Metrics:**
+- `lounge_sentiment_requests_total` - Total sentiment analysis requests
+- `lounge_sentiment_cache_hits_total` - Cache hits
+- `lounge_sentiment_cache_miss_total` - Cache misses
+
+**Performance Metrics:**
+- `lounge_comment_processing_duration_seconds` - Comment processing time
+- `lounge_sentiment_analysis_duration_seconds` - Sentiment analysis time
+- `lounge_mongodb_write_duration_seconds` - MongoDB write time
+
+**Error Metrics:**
+- `lounge_grpc_errors_total` - gRPC communication errors
+- `lounge_kafka_publish_errors_total` - Kafka publishing errors
+- `lounge_mongodb_write_errors_total` - MongoDB write errors
+- `lounge_processing_errors_total` - General processing errors
+
+### Default Credentials
+
+- **Grafana**: `admin` / `admin`
+- **Prometheus**: No authentication required
+- **Loki**: No authentication required
+
+### Grafana Dashboards
+
+Pre-configured dashboards are available for:
+- System overview and health
+- Comment processing metrics
+- Sentiment analysis performance
+- Error rates and circuit breaker status
+- Service logs with filtering
+
 ## 🔍 Monitoring and Logging
 
 All services use structured logging with Zap logger:
@@ -510,7 +592,7 @@ docker/
 ### Quick Start with Docker
 
 ```bash
-# Start all services
+# Start all services (including monitoring)
 make docker-up
 
 # Check status
@@ -531,11 +613,15 @@ The Docker setup includes:
 |---------|------|-------------|
 | **MongoDB** | 27017 | Database for processed comments |
 | **Redis** | 6379 | Cache for sentiment analysis results |
-| **Kafka** | 9092 | Message broker for comment processing (Bitnami) |
-| **Sentiment** | 50051 | gRPC sentiment analysis service |
-| **Consumer** | - | Processes comments from Kafka |
-| **Producer** | - | Generates test comments |
-| **REST API** | 8080 | HTTP API for querying comments |
+| **Kafka** | 9092, 9093 | Message broker for comment processing (Bitnami) |
+| **Sentiment** | 50051, 8083 | gRPC sentiment analysis service + metrics |
+| **Consumer** | 8082 | Processes comments from Kafka + metrics |
+| **Producer** | 8081 | Generates test comments + metrics |
+| **REST API** | 8080, 8084 | HTTP API for querying comments + metrics |
+| **Prometheus** | 9090 | Metrics collection and storage |
+| **Grafana** | 3000 | Monitoring dashboards and visualization |
+| **Loki** | 3100 | Log aggregation and storage |
+| **Promtail** | - | Log collection agent |
 
 **Note:** Uses Bitnami Kafka (single-node, no Zookeeper required)
 
@@ -545,7 +631,7 @@ The Docker setup includes:
 # Build all images
 make docker-build
 
-# Start all services
+# Start all services (including monitoring)
 make docker-up
 
 # Stop all services
@@ -568,6 +654,12 @@ make docker-rebuild
 
 # Clean up everything
 make docker-clean
+
+# Monitoring-specific commands
+make monitoring-up    # Start only monitoring stack
+make monitoring-down  # Stop only monitoring stack
+make monitoring-logs  # View monitoring logs
+make grafana         # Open Grafana in browser
 ```
 
 ### Docker Configuration
@@ -612,6 +704,9 @@ Docker volumes are used for data persistence:
 - `mongodb_data` - MongoDB data
 - `redis_data` - Redis data
 - `kafka_data` - Kafka data (Bitnami)
+- `prometheus_data` - Prometheus metrics storage
+- `grafana_data` - Grafana dashboards and configuration
+- `loki_data` - Loki log storage
 
 ### MongoDB Initialization
 

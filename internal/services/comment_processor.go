@@ -10,6 +10,7 @@ import (
 
 	"github.com/cagdasdemirer/lounge/internal/db/repository"
 	"github.com/cagdasdemirer/lounge/internal/kafka"
+	"github.com/cagdasdemirer/lounge/internal/metrics"
 	"github.com/cagdasdemirer/lounge/internal/models"
 	"github.com/cagdasdemirer/lounge/proto/sentiment"
 	"go.uber.org/zap"
@@ -113,6 +114,15 @@ func NewCommentProcessor(grpcConn *grpc.ClientConn, mongoDB *repository.Processe
 
 // ProcessMessage processes a single Kafka message asynchronously
 func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byte) error {
+	// Start timing
+	start := time.Now()
+	defer func() {
+		metrics.GetMetrics().CommentProcessingDuration.Observe(time.Since(start).Seconds())
+	}()
+
+	// Increment received comments counter
+	metrics.GetMetrics().TotalReceivedComments.Inc()
+
 	// Random drop for testing failure scenarios (0.5% chance)
 	if rand.Float64() < p.randomDropRate {
 		p.logger.Warn("Randomly dropping message for testing",
@@ -124,6 +134,7 @@ func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byt
 			"message":    "Message randomly dropped for testing failure scenarios",
 			"timestamp":  time.Now().UTC(),
 		}
+		metrics.GetMetrics().TotalDeadLetterQueue.Inc()
 		return kafka.PublishToDeadLetter(ctx, p.broker, p.deadLetterTopic, errorData, messageData, p.logger)
 	}
 
@@ -138,6 +149,8 @@ func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byt
 			"message":    fmt.Sprintf("Failed to parse comment: %v", err),
 			"timestamp":  time.Now().UTC(),
 		}
+		metrics.GetMetrics().TotalDeadLetterQueue.Inc()
+		metrics.GetMetrics().ProcessingErrorsTotal.Inc()
 		return kafka.PublishToDeadLetter(ctx, p.broker, p.deadLetterTopic, errorData, messageData, p.logger)
 	}
 
@@ -153,6 +166,8 @@ func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byt
 
 		// Process message with unknown sentiment when circuit breaker is open
 		processedComment := models.NewProcessedComment(comment, sentiment.Sentiment_SENTIMENT_UNKNOWN, 0.0)
+		metrics.GetMetrics().TotalProcessedComments.Inc()
+		metrics.GetMetrics().TotalUnknownComments.Inc()
 		return p.publishProcessedComment(ctx, processedComment)
 	}
 
@@ -165,6 +180,9 @@ func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byt
 
 		// Create processed comment with unknown sentiment
 		processedComment := models.NewProcessedComment(comment, sentiment.Sentiment_SENTIMENT_UNKNOWN, 0.0)
+		metrics.GetMetrics().TotalProcessedComments.Inc()
+		metrics.GetMetrics().TotalUnknownComments.Inc()
+		metrics.GetMetrics().GRPCErrorsTotal.Inc()
 
 		// Still process the comment even if sentiment analysis fails
 		return p.publishProcessedComment(ctx, processedComment)
@@ -175,6 +193,19 @@ func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byt
 
 	// Create processed comment with sentiment analysis result
 	processedComment := models.NewProcessedComment(comment, sentimentResp.Sentiment, sentimentResp.Confidence)
+	metrics.GetMetrics().TotalProcessedComments.Inc()
+
+	// Increment sentiment-specific counters
+	switch sentimentResp.Sentiment {
+	case sentiment.Sentiment_SENTIMENT_POSITIVE:
+		metrics.GetMetrics().TotalPositiveComments.Inc()
+	case sentiment.Sentiment_SENTIMENT_NEGATIVE:
+		metrics.GetMetrics().TotalNegativeComments.Inc()
+	case sentiment.Sentiment_SENTIMENT_NEUTRAL:
+		metrics.GetMetrics().TotalNeutralComments.Inc()
+	case sentiment.Sentiment_SENTIMENT_UNKNOWN:
+		metrics.GetMetrics().TotalUnknownComments.Inc()
+	}
 
 	p.logger.Info("Comment processed successfully",
 		zap.String("comment_id", comment.CommentID),
@@ -188,6 +219,10 @@ func (p *CommentProcessor) ProcessMessage(ctx context.Context, messageData []byt
 // analyzeSentimentWithRetry analyzes sentiment with retry logic
 func (p *CommentProcessor) analyzeSentimentWithRetry(ctx context.Context, text string, maxRetries int) (*sentiment.AnalyzeResponse, error) {
 	var lastErr error
+	start := time.Now()
+	defer func() {
+		metrics.GetMetrics().SentimentAnalysisDuration.Observe(time.Since(start).Seconds())
+	}()
 
 	for attempt := 0; attempt < maxRetries; attempt++ {
 		// Check circuit breaker before each attempt
@@ -270,6 +305,8 @@ func (p *CommentProcessor) publishProcessedComment(ctx context.Context, comment 
 			"timestamp":  time.Now().UTC(),
 		}
 		commentJSON, _ := json.Marshal(comment)
+		metrics.GetMetrics().TotalDeadLetterQueue.Inc()
+		metrics.GetMetrics().KafkaPublishErrorsTotal.Inc()
 		return kafka.PublishToDeadLetter(ctx, p.broker, p.deadLetterTopic, errorData, commentJSON, p.logger)
 	}
 
@@ -312,14 +349,19 @@ func (p *CommentProcessor) flushMongoBatch() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	start := time.Now()
 	if err := p.mongoDB.SaveBatch(ctx, batch); err != nil {
 		p.logger.Error("Failed to save batch to MongoDB",
 			zap.Int("batch_size", len(batch)),
 			zap.Error(err))
+		metrics.GetMetrics().MongoDBWriteErrorsTotal.Inc()
 	} else {
 		p.logger.Debug("Successfully saved batch to MongoDB",
 			zap.Int("batch_size", len(batch)))
+		// Increment DB written comments counter
+		metrics.GetMetrics().TotalDBWrittenComments.Add(float64(len(batch)))
 	}
+	metrics.GetMetrics().MongoDBWriteDuration.Observe(time.Since(start).Seconds())
 }
 
 // batchProcessor runs the periodic batch processor
